@@ -21,11 +21,14 @@ sets are decoded at start-up from your own copy of the tape image.
 | Player: run, jump, leap, climb, duck, punch, kick, falls | run speed, hop, leap and punch timing measured on the original; rest estimates |
 | Ninja and Yamo | simple approach-and-strike behaviour in spirit |
 | Terrain (floors, climbable meshes) | **inferred from pixels**, not yet the original's rules |
-| Room links | rooms 0-19 in a row; the real map is not decoded yet |
+| Room links | the original's exit tables (destination room and entry point per exit) |
+| Lanterns (90) | the original's tables; collected for 125 points, cell replaced |
+| Hazards | the original's character set; knock the player down |
+| Passages opened by lanterns, traps, the ending | not yet (located, see docs) |
 | Sprite images (210) | decoded and verified; player drawn with measured poses (stand, run, jump, leap, punch, duck) |
 | Ninja and Yamo | drawn from the tape; entry times, speeds and poses measured in room 0 |
 | Kick and knock-down poses | not identified yet (punch / stand used) |
-| Lanterns, traps, the wizard, sound | not yet |
+| Sound | not yet |
 
 See `docs/reverse-engineering.md` for what is known and the open questions.
 

@@ -20,7 +20,7 @@ def synthetic_assets() -> GameAssets:
 def test_frame_draws_without_errors() -> None:
     cfg = load_config(overrides=["screen.scale=1", "enemies.first_room=0"])
     app = App(cfg, synthetic_assets())
-    game = Game(cfg, app.terrain, seed=2)
+    game = Game(cfg, app.terrain, app.assets.rooms, seed=2)
     for _ in range(200):
         game.update(Controls(right=True, fire=True), 1 / 50)
     app._draw_game(game, paused=False)

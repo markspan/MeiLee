@@ -24,7 +24,7 @@ Rooms
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum
 
 from .image import MemoryImage
@@ -108,14 +108,60 @@ class Cell:
         return COLOUR_RAM_SECOND if self.second_colour else COLOUR_RAM_DEFAULT
 
 
+#: Exit characters: a room's edge cells hold one of these where the player
+#: may leave. Per exit character, three 20-entry tables give the destination
+#: room and entry position (x in 2-pixel units, y in screen lines).
+EXIT_CHARS = (2, 3, 4, 5)
+EXIT_ROOM_TABLES = (0x4B6B, 0x4B7F, 0x4B93, 0x4BA7)
+EXIT_X_TABLES = (0x4C0B, 0x4C33, 0x4C5B, 0x4C83)
+EXIT_Y_TABLES = (0x4C1F, 0x4C47, 0x4C6F, 0x4C97)
+
+#: Lanterns: a pointer per room to 4-byte entries (lit flag, replacement
+#: character, column, row + 2), ended by a byte with bit 7 set.
+LANTERN_POINTERS = 0x4CEF
+LANTERN_ENTRY_SIZE = 4
+LANTERN_ROW_OFFSET = 2
+LANTERN_CHARS = frozenset({19, 20, 49})
+
+#: Characters that knock the player down (dispatcher at $2E76). 102 only
+#: hurts from room 10 on; room 18 is exempt from all of them.
+HAZARD_CHARS = frozenset({15, 64} | set(range(0x54, 0x5B)) | {0x57} | set(range(0x71, 0x7D)))
+HAZARD_CHAR_INDOOR = 0x66
+HAZARD_INDOOR_FROM_ROOM = 10
+HAZARD_FREE_ROOM = 18
+
+
+@dataclass(frozen=True, slots=True)
+class Exit:
+    """Where an exit character leads."""
+
+    room: int
+    x: int                  # entry x, 2-pixel units (16 = left edge, 160 = right)
+    y: int                  # entry y, screen lines
+
+
+@dataclass(frozen=True, slots=True)
+class Lantern:
+    column: int
+    row: int                # double-height row in the room
+    replacement: int        # character left behind once collected
+
+
 @dataclass(frozen=True, slots=True)
 class Room:
-    """A decoded room: an 11 x 40 grid of cells and its colour bands."""
+    """A decoded room: cells, colour bands, exits and lanterns."""
 
     number: int
     cells: tuple[tuple[Cell, ...], ...]       # [row][column]
     charset: CharsetId
     bands: bytes
+    exits: dict[int, Exit] = field(default_factory=dict)       # by exit character
+    lanterns: tuple[Lantern, ...] = ()
+
+    def is_hazard(self, char: int) -> bool:
+        if self.number == HAZARD_FREE_ROOM:
+            return False
+        return char in HAZARD_CHARS or (char == HAZARD_CHAR_INDOOR and self.number >= HAZARD_INDOOR_FROM_ROOM)
 
     def cell(self, column: int, row: int) -> Cell:
         return self.cells[row][column]
@@ -148,7 +194,28 @@ def decode_room(image: MemoryImage, number: int) -> Room:
     flat = decode_room_stream(image, image.split_word(ROOM_PTR_LOW, ROOM_PTR_HIGH, number))
     rows = tuple(tuple(flat[r * ROOM_COLUMNS:(r + 1) * ROOM_COLUMNS]) for r in range(ROOM_ROWS))
     bands = image.block(image.word(ROOM_BANDS_POINTERS + 2 * number), ROOM_BANDS_SIZE)
-    return Room(number, rows, charset_for_room(number), bands)
+    return Room(number, rows, charset_for_room(number), bands,
+                decode_exits(image, number), decode_lanterns(image, number))
+
+
+def decode_exits(image: MemoryImage, number: int) -> dict[int, Exit]:
+    exits = {}
+    for char, rooms, xs, ys in zip(EXIT_CHARS, EXIT_ROOM_TABLES, EXIT_X_TABLES, EXIT_Y_TABLES, strict=True):
+        x, y = image.byte(xs + number), image.byte(ys + number)
+        if x or y:
+            exits[char] = Exit(image.byte(rooms + number), x, y)
+    return exits
+
+
+def decode_lanterns(image: MemoryImage, number: int) -> tuple[Lantern, ...]:
+    address = image.word(LANTERN_POINTERS + 2 * number)
+    lanterns = []
+    while not image.byte(address) & 0x80:
+        flag, replacement, column, row = image.block(address, LANTERN_ENTRY_SIZE)
+        if flag and row >= LANTERN_ROW_OFFSET:
+            lanterns.append(Lantern(column, row - LANTERN_ROW_OFFSET, replacement & 0x7F))
+        address += LANTERN_ENTRY_SIZE
+    return tuple(lanterns)
 
 
 @dataclass(frozen=True, slots=True)

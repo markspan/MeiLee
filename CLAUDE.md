@@ -23,6 +23,7 @@ architecture, read it for conventions), Tir Na Nog remake.
 See README "Status" and `docs/reverse-engineering.md` "Open questions".
 `tools/re/harness.py` boots the original in py65 (F7 starts a game); use it
 to measure speeds/arcs and to confirm any decoded format before relying on it.
-Useful addresses: room number `$29`, room draw `$0A8D-$0B22`, room
+Useful addresses: touched-cell dispatcher `$2E76` (exits, lanterns,
+hazards, traps; see docs), room number `$29`, room draw `$0A8D-$0B22`, room
 pointers `$4B41/$4B56`, IRQ vector via `$0408`, symbol fragment at tape
 `$8F00+` (animation tables `ARUN*`, `AKICK*` etc. around `$4E36-$5330`).

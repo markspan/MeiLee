@@ -14,13 +14,15 @@ import random
 from dataclasses import dataclass, field
 from enum import Enum, auto
 
-from .assets import ROOM_COLUMNS, ROOM_ROWS
+from .assets import LANTERN_CHARS, ROOM_COLUMNS, ROOM_ROWS, Exit, Room
 from .config import Config
 from .terrain import TERRAIN_ROWS, Terrain, TerrainMap
 
 CELL_W, CELL_H = 8, 16
 ROW_H = 8                                # terrain resolution (half cells)
 FIELD_W, FIELD_H = ROOM_COLUMNS * CELL_W, ROOM_ROWS * CELL_H
+EXIT_X_UNIT = 2            # exit x positions are in 2-pixel units
+EXIT_Y_TO_FEET = 34        # exit y (screen line) minus this = feet in the playfield
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,19 +150,25 @@ class GameState:
     falls: int = 0
     phase: Phase = Phase.PLAYING
     room_time: float = 0.0
+    #: Cells changed during play (collected lanterns): room -> (col, row) -> char.
+    changed: dict[int, dict[tuple[int, int], int]] = field(default_factory=dict)
+    lanterns_left: dict[int, int] = field(default_factory=dict)
     events: list[str] = field(default_factory=list)   # for sound and tests
 
 
 class Game:
     """Owns the rules; call :meth:`update` once per logic tick."""
 
-    def __init__(self, cfg: Config, terrain: tuple[TerrainMap, ...], seed: int | None = None):
+    def __init__(self, cfg: Config, terrain: tuple[TerrainMap, ...], rooms: tuple[Room, ...],
+                 seed: int | None = None):
         self.cfg = cfg
         self.terrain = terrain
+        self.rooms = rooms
         self.rng = random.Random(seed)
         start_x, start_row = cfg.player.start
         player = Player(Body(float(start_x), float(start_row * CELL_H)))
-        self.state = GameState(room=0, player=player, falls=cfg.player.lives)
+        self.state = GameState(room=0, player=player, falls=cfg.player.lives,
+                               lanterns_left={r.number: len(r.lanterns) for r in rooms})
         self._settle(player.body)
 
     # ------------------------------------------------------------- helpers
@@ -182,8 +190,9 @@ class Game:
         if s.phase is not Phase.PLAYING:
             return
         self._update_player(controls, dt)
+        self._touch_cells()
         self._update_enemies(dt)
-        self._change_room_at_edges()
+        self._use_exits()
 
     def _update_player(self, controls: Controls, dt: float) -> None:
         cfg, p = self.cfg.player, self.state.player
@@ -304,17 +313,77 @@ class Game:
         self._settle(body)
         self.state.enemies.append(Enemy(kind, body))
 
-    # --------------------------------------------------------------- rooms
-    def _change_room_at_edges(self) -> None:
-        s, b = self.state, self.state.player.body
-        step = 1 if b.x >= FIELD_W - 1 else -1 if b.x <= 0 else 0
-        target = s.room + step
-        if not step or not 0 <= target < len(self.terrain):
+    # --------------------------------------------------------------- cells
+    def char_at(self, column: int, row: int) -> int:
+        """Character at a room cell, including changes made during play."""
+        room = self.rooms[self.state.room]
+        if not (0 <= column < ROOM_COLUMNS and 0 <= row < ROOM_ROWS):
+            return 0
+        return self.state.changed.get(room.number, {}).get((column, row), room.cell(column, row).char)
+
+    def _cells_touched(self, body: Body) -> list[tuple[int, int]]:
+        """Cells overlapped by a body's box."""
+        half = self.cfg.player.width // 2
+        top = body.y - self.cfg.player.height
+        cols = range(int((body.x - half) // CELL_W), int((body.x + half) // CELL_W) + 1)
+        rows = range(int(top // CELL_H), int((body.y - 1) // CELL_H) + 1)
+        return [(c, r) for r in rows for c in cols if 0 <= c < ROOM_COLUMNS and 0 <= r < ROOM_ROWS]
+
+    def _touch_cells(self) -> None:
+        """Lanterns and hazards under the player (the original's $2E76)."""
+        s, room = self.state, self.rooms[self.state.room]
+        if s.player.down_timer > 0:
             return
-        s.room = target
-        b.x = 1.0 if step > 0 else FIELD_W - 2.0
+        for col, row in self._cells_touched(s.player.body):
+            char = self.char_at(col, row)
+            if char in LANTERN_CHARS:
+                self._collect(room, col, row)
+            elif room.is_hazard(char):
+                self._knock_player_down("hazard")
+                return
+
+    def _collect(self, room: Room, col: int, row: int) -> None:
+        s = self.state
+        for lantern in room.lanterns:
+            if (lantern.column, lantern.row) == (col, row):
+                s.changed.setdefault(room.number, {})[(col, row)] = lantern.replacement
+                s.lanterns_left[room.number] -= 1
+                s.score += self.cfg.score.lantern
+                s.events.append("lantern")
+                return
+
+    # --------------------------------------------------------------- rooms
+    def _exit_near(self, column: int, rows: range) -> Exit | None:
+        room = self.rooms[self.state.room]
+        for row in rows:
+            exit_ = room.exits.get(self.char_at(column, row))
+            if exit_ is not None:
+                return exit_
+        return None
+
+    def _use_exits(self) -> None:
+        """Leave through an exit cell on the edge the player reaches."""
+        b = self.state.player.body
+        body_rows = range(int((b.y - self.cfg.player.height) // CELL_H) - 1, int(b.y // CELL_H) + 1)
+        exit_ = None
+        if b.x >= FIELD_W - 1:
+            exit_ = self._exit_near(ROOM_COLUMNS - 1, body_rows)
+        elif b.x <= 0:
+            exit_ = self._exit_near(0, body_rows)
+        elif b.y >= FIELD_H:
+            exit_ = self._exit_near(int(b.x // CELL_W), range(ROOM_ROWS - 1, ROOM_ROWS))
+        elif b.y - self.cfg.player.height <= 0 and b.action is Action.CLIMB:
+            exit_ = self._exit_near(int(b.x // CELL_W), range(0, 1))
+        if exit_ is not None:
+            self._enter(exit_)
+
+    def _enter(self, exit_: Exit) -> None:
+        s, b = self.state, self.state.player.body
+        s.room = exit_.room
+        b.x = min(max(exit_.x * EXIT_X_UNIT - CELL_W, 2.0), FIELD_W - 3.0)
+        b.y = min(max(exit_.y - EXIT_Y_TO_FEET, CELL_H), float(FIELD_H))
         s.enemies.clear()
         s.room_time = 0.0
         s.events.append("room")
-        if not standing_on_surface(self.room_terrain, b):
+        if b.action is not Action.CLIMB:
             b.action, b.fall_start, b.vy = Action.AIR, b.y, 0.0

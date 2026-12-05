@@ -108,6 +108,34 @@ frames each, about 84 px/s; jump 8, 30, 32 (12 px hop); leap 38, 40 (about
 48 px, 11 px high); punch 6 for 12 frames; duck 66. Kick, climb and the
 enemies' poses: open.
 
+## What actors touch: dispatcher `$2E76`
+
+`$2E5B` reads the three cells beside an actor and dispatches on the
+character (low 7 bits):
+
+| Characters | Handler | Meaning |
+|---|---|---|
+| 2, 3, 4, 5 | `$2F29-$2F7B` | exits, only when the actor is at a screen edge (`$30D1`: x < 16, x > 161, y > 197 or y < 49) |
+| 19, 20, 49 | `$2EF1` | lanterns, player only; 125 points (`$3172`, A = `$7D`) |
+| 15, 64, 84-90, 113-124; 102 from room 10 | `$3048` | hazards: the player is knocked down (`$406A`), an enemy is removed; never in room 18 |
+| 96 | `$3068` | trap trigger: arms one of three slots `$4FEB-$4FF3` and marks the cell's colour RAM `$FD` |
+| 98 | `$3109` | sets actor state `$17` (23) when moving; meaning open |
+| 45, 46 in room 16 | `$2FD3` | at y >= 160: special (extra fall via `$28`); open |
+
+Exit tables, 20 entries each, per exit character 2-5: destination room
+`$4B6B $4B7F $4B93 $4BA7`, entry x (2-pixel units) `$4C0B $4C33 $4C5B $4C83`,
+entry y (screen lines) `$4C1F $4C47 $4C6F $4C97`.
+
+Lantern lists: pointer per room at `$4CEF`; entries `flag, replacement,
+column, row + 2`, ended by bit 7. 90 lanterns in all, every one on a lantern
+character. Remaining per room in zero page `$2A + room`. When a room's count
+reaches zero, room-specific code changes cells (opens passages): rooms 3
+(`$36F8`), 6 (`$362F`, `$3997`), 9 (`$3BD2`), 15 (`$3F22`), 16 (`$3F4D`),
+writing characters with `$17FA` (A = char, X = row, Y = column).
+
+Falls (lives): `$28`. Extra fall thresholds: next at `$437F`, step `$437B`
+(3 bytes each); score bytes `$41-$43`. Exact number base still open.
+
 ## Symbols
 
 A fragment of the assembler's symbol table survives at `$8F00+` (tape):
@@ -128,8 +156,9 @@ player 1.
    room 0 (entry points per room, climbing decisions, hit rules).
 2. **Terrain**: which character codes are floor, climbable and lanterns. The
    port infers terrain from pixels until this is decoded.
-3. **Room links**: the port walks rooms 0-19 in order; the real map has
-   vertical links and rooms reached by climbing or dropping.
-4. **Lanterns, traps, enemy AI, the wizard**: rules and numbers.
+3. **Lantern events**: port the five room scripts (cells opened when a
+   room's lanterns are gone); read their operands from the image.
+4. **Traps** (char 96, three slots), char 98, room 16 special, enemy AI
+   beyond room 0, the ending, extra falls, room colours.
 5. **Colour bands**: meaning of the 20-byte records.
 6. Measure speeds and jump arcs by scripting the joystick in the harness.

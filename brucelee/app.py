@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -9,7 +10,7 @@ import pygame
 
 from . import render
 from .animation import frame_for
-from .assets import GameAssets
+from .assets import Cell, GameAssets, Room
 from .config import Config
 from .render import SCREEN_H, SCREEN_W, Pose, centred_text, draw_figure, draw_text, pose_surface
 from .sprites import ActorKind
@@ -40,6 +41,17 @@ class KeyMap:
         return Controls(held(self.left), held(self.right), held(self.up), held(self.down), held(self.fire))
 
 
+def apply_changes(room: Room, changed: dict[tuple[int, int], int]) -> Room:
+    """A copy of ``room`` with cells changed during play (collected lanterns)."""
+    if not changed:
+        return room
+    rows = tuple(
+        tuple(Cell(changed[(c, r)], cell.second_colour) if (c, r) in changed else cell
+              for c, cell in enumerate(row))
+        for r, row in enumerate(room.cells))
+    return dataclasses.replace(room, cells=rows)
+
+
 class App:
     """Owns the window and runs the title and play scenes."""
 
@@ -57,6 +69,7 @@ class App:
         self.room_images = [render.render_room(r, assets.charset(r), colours) for r in assets.rooms]
         self.screenshots = screenshots
         self.clock = pygame.time.Clock()
+        self._room_version: dict[int, int] = {}
         self._poses: dict[tuple[int, bool, int], pygame.Surface] = {}
 
     def run(self) -> None:
@@ -82,7 +95,8 @@ class App:
             self._present()
 
     def _play(self) -> None:
-        game = Game(self.cfg, self.terrain)
+        game = Game(self.cfg, self.terrain, self.assets.rooms)
+        self._room_version = {}
         step = 1.0 / self.cfg.timing.logic_hz
         backlog, paused = 0.0, False
         while True:
@@ -112,10 +126,17 @@ class App:
         cfg, s = self.cfg, game.state
         top = cfg.screen.playfield_top
         self.frame.fill(render.PALETTE[cfg.colours.border])
+        changed = s.changed.get(s.room, {})
+        if self._room_version.get(s.room) != len(changed):
+            room = self.assets.rooms[s.room]
+            self.room_images[s.room] = render.render_room(
+                apply_changes(room, changed), self.assets.charset(room), render.background_colours(cfg))
+            self._room_version[s.room] = len(changed)
         self.frame.blit(self.room_images[s.room], (0, top))
         draw_text(self.frame, f"SCORE {s.score:06d}", 8, 4, cfg.colours.status_text)
         draw_text(self.frame, f"FALLS {s.falls}", 140, 4, cfg.colours.status_text)
-        draw_text(self.frame, f"ROOM {s.room + 1:02d}", 250, 4, cfg.colours.status_text)
+        draw_text(self.frame, f"ROOM {s.room + 1:02d}", 220, 4, cfg.colours.status_text)
+        draw_text(self.frame, f"*{s.lanterns_left.get(s.room, 0)}", 290, 4, cfg.colours.lantern)
 
         height = cfg.player.height
         tape = cfg.screen.use_tape_sprites and bool(self.assets.images)
