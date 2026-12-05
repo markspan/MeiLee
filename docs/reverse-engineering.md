@@ -174,8 +174,13 @@ room 6 changed a cell.
 byte, ANDs it with the actor's outline masks (`$CAE0`, `$CB00`, `$CB20`).
 Non-zero results are recorded by nibble (two multicolour pixels) in tables
 `$4EFA`, `$4F11`, `$4F28`. Which nibble values count as standing ground is
-decided by the code that reads those tables: next step to port the exact
-floor rule (the port's pixel inference is the stand-in).
+decided by the code that reads those tables. Readers from `$5465` OR
+together the entries for every nibble containing a given pair: `%01`
+(`$5465`), `%10` (`$54BB`), `%11` (`$5555`), results counted in
+`$4F49-$4F4B`. Tried and rejected: "floor = `%01` under the feet, climb =
+`%10`" (finds almost no ledges in room 0 and marks backgrounds climbable).
+The meaning of each class must come from the code that consumes
+`$4F49-$4F4B` and the per-row tables, not from guessing.
 
 ## Symbols
 
