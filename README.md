@@ -1,184 +1,169 @@
 # The Adventures of Mei Lee
 
-A martial-arts platformer in Python and pygame. Mei Lee climbs a mountain
-monastery of forty screens, from the riverside foothills through caves,
-storehouses and temple halls to the snowy peaks, gathering the jade seals
-that open its gates and fighting her way up to the Warden on the summit.
+![Mei Lee leaps at her foes: a Crow, a Golem and the Warden](docs/images/cast.png)
 
-Everything in the game is its own: the rooms are a text file in the
-package, and the figures, tiles, backdrops, sounds and jingles are drawn and
-synthesised by code. No data files from anywhere else are needed.
+*A martial-arts climb through the forty halls, caves and terraces of a
+mountain monastery.*
 
-The game draws at 1280 x 800 (the world is 320 x 200 units, four pixels
-each; `screen.detail` changes that) and fits its window to your screen.
-Backdrops are painted per room theme (day, dusk, snow, night, caves, ice
-caves, temple halls) with layered mountains, haze, clouds, stars, crystal
-light and lit paper windows; tiles are drawn per theme with bevelled
-bricks, grass, snow, moss or frost on exposed tops, and bamboo, rope or
-lacquered ladders.
+## The story
 
-The characters are rigged skeletons dressed in lit 3D-style shapes and
-rendered to pixel art: rasterised above the final resolution, shaded, then
-reduced to four tones per material, with contact shadows where limbs
-overlap and a coloured outline. Runs and walks are eight-frame cycles;
-punches, kicks, wind-ups and knock-downs have their own frames; hair,
-sashes, cloaks, capes and plumes trail and sag with the movement.
+<img src="docs/images/portrait_mei.png" align="right" width="260" alt="Mei Lee, the ferryman's daughter">
 
-## The title scroll
+High above a river valley stands the monastery of the Jade Peak. For a
+thousand years its monks kept watch over the valley. Their gates were bound
+with seals of green jade, and every morning the great bell in the tower rang
+out across the water, and the people below set their day by it.
 
-The title screen tells the backstory on a hanging scroll: the roller drops,
-the scroll unrolls, and the story drifts slowly up the aged paper in a
-handwritten broad-pen script (drawn by code, letter by letter, in
-`MeiLee/script.py`). The text itself is `MeiLee/data/story.txt`; edit it
-freely, it is wrapped to fit.
+Mei Lee grew up at the foot of the mountain, the ferryman's daughter. She
+could pole the ferry across the current before she could read, judge the
+weather by the colour of the peak, and keep her feet on a wet deck in any
+wind. When she was twelve she walked up the eastern river to the hermit's
+hollow and asked the old man who lived there to teach her to fight. He sent
+her away. She came back the next day, and the day after that, until he gave
+in. For seven summers he taught her to strike, to leap and to climb, and to
+keep her guard up when she was tired.
+
+One winter night a stranger in bronze armour climbed to the summit. Nobody
+saw his face. The monks fled before him, and afterwards they called him
+only the Warden. He tore the jade seals from the gates and scattered them
+through the monastery. He woke the Golems, the stone guardians, from their
+long sleep under the mountain, and gave the masked Crows, thieves and hired
+staves from the high passes, the run of every stair and ladder. One by one
+the gates slammed shut, and the bell fell silent.
+
+From the ferry landing, Mei Lee watched the last light go out on the peak.
+In the morning she wrapped her hands, tied on the golden sash the hermit had
+given her, and set out before sunrise.
+
+Somewhere above her, behind the gates, the Warden is waiting.
+
+<br clear="right">
+
+![The title screen: the story unrolls on a hanging scroll](docs/images/title.png)
+
+## The journey
+
+### The foothills
+
+The road starts at the Mountain Gate, where the first sealed gate bars the
+way up. To the west lie the bamboo grove, the rice terraces and the ferry;
+to the east the waterfall cliff, a rope bridge over a pit of spikes, the old
+quarry and the hermit's hollow. Every room hides jade seals. When a room has
+given up all its seals, it helps open a gate somewhere on the mountain, and
+the way climbs on.
+
+![A flying kick at a Crow by the Mountain Gate](docs/images/mountain_gate.png)
+
+![Leaping up the rice terraces while a Golem stomps below](docs/images/terraces.png)
+
+### Under the mountain
+
+Behind the first gates the mountain is hollow: grottos lit by glowing
+crystals, a hot spring, the old quarry tunnels, and the forge, where the
+vents breathe fire in turn.
+
+![Fire vents, a Crow and a Golem in the Mountain Forge](docs/images/forge.png)
+
+### The monastery
+
+Then the monastery itself: the courtyard and the kitchen, the rice
+storehouse, the scroll library and the sealed archive, the dormitory and the
+bathhouse, the shrine, the bell tower, the five-storey pagoda, the great hall
+and the armory, where blades slide along the floors.
+
+![Climbing between the shelves of the Sealed Archive](docs/images/archive.png)
+
+### The peaks
+
+Above the last roofs the path climbs into the snow: the cliff path, the
+thousand steps, the wind gate, an ice cave, the knife ridge, the eagle eyrie
+and the old star observatory. The last gate, at the top of the thousand
+steps, opens only when the whole upper monastery has given up its seals.
+
+![A leap above the Thousand Steps](docs/images/steps.png)
+
+### The summit
+
+And at the top, under the moon, the Warden.
+
+![Ducking under the Warden's ring blade on the summit](docs/images/summit.png)
+
+## Mei Lee's foes
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/portrait_crow.png" width="240" alt="A Crow winding up its staff"></td>
+    <td align="center" width="33%"><img src="docs/images/portrait_golem.png" width="240" alt="A Golem in the caves"></td>
+    <td align="center" width="33%"><img src="docs/images/portrait_warden.png" width="240" alt="The Warden with a ring blade"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Crows</b> are quick, masked fighters, thieves and hired hands from the high passes. They carry long staves, follow Mei Lee up and down ladders and swing high: duck under the swing.</td>
+    <td valign="top"><b>Golems</b> are the monastery's stone guardians, slow and strong. They stay on their own floor and punch low, so ducking will not save her: hit first or keep away.</td>
+    <td valign="top"><b>The Warden</b> waits on the summit in bronze armour and throws ring blades, high and low in turn. Duck the high ones, jump the low ones, then close in.</td>
+  </tr>
+</table>
+
+And the mountain itself: spikes, flame vents that burn in turn, and sliding
+blades. Foes who blunder into them fall too.
 
 ## How to play
 
-* **Jade seals** lie about every room. When a room has given up all its
-  seals, it helps open a set of **gates** somewhere in the monastery (red
-  lacquered bars, thirteen groups marked A to N in the room file). A gate
-  set opens once every room that unlocks it is cleared, so the way up opens
-  step by step; the last gate, to the summit, needs the whole upper
-  monastery.
-* **The map** (hold M or Tab, or pause) shows the rooms found so far in
-  their colours, their unexplored neighbours, seals left, and in red the
-  ways still barred by a gate.
-* **Crows** are quick, masked fighters with a staff. They follow Mei Lee up and
-  down ladders and swing high: duck under the swing.
-* **Golems** are slow stone guardians that stay on their own floor and punch
-  low: ducking does not help, hit them first or keep away.
-* **Hazards**: spikes, flame vents that burn in turn, and sliding blades.
-  Enemies that blunder into them are knocked down too.
-* **The Warden** waits on the summit and throws discs, high and low in turn:
-  duck under the high ones, jump the low ones, then close in.
-* A long fall costs a life, as does every blow that lands. Extra lives come
-  every 5000 points.
+* Mei Lee runs, jumps (and steers in the air), climbs ladders and vines, and
+  ducks.
+* Fire while standing is a punch. Fire while moving or in the air is a
+  flying kick: twice as strong, and it carries her forward.
+* Every blow that lands on her costs a life, and so does a long fall. An
+  extra life comes every 5000 points.
 
 | Key | Action |
 |---|---|
-| Arrows / WASD | run, jump (up), duck (down), climb ladders and vines |
-| Ctrl / Space | punch when standing; **flying kick** when moving or in the air |
+| Arrows / WASD | run, jump (up), duck (down), climb |
+| Ctrl / Space | punch; **flying kick** when moving or in the air |
 | M / Tab | hold to see the map |
-| P | pause (with the map) |
-| Esc | back to the title / quit |
+| P | pause |
+| Esc | back to the title |
 
-A punch does 1 damage and keeps Mei Lee in place; a flying kick does 2 and
-carries her forward about 45 pixels. Jumps can be steered in the air.
+## Finding the way
 
-## Running it
+![The map, partway up the mountain](docs/images/map.png)
+
+Hold M or Tab, or pause, to see the map: the rooms found so far in their
+own colours, their unexplored neighbours as question marks, dots for the
+seals still to find, and in red the ways a gate still bars.
+
+## Playing
+
+You need Python 3.11 or newer.
 
 ```bash
-pip install -e .                      # Python 3.11+, numpy, pygame-ce
-python -m MeiLee
-```
-
-With Miniconda on Windows:
-
-```bat
-conda create -n jade python=3.12 numpy
-conda activate jade
 pip install -e .
 python -m MeiLee
 ```
 
-Options: `--scale X` (window size; the default fits your screen), `--room NAME`
-(start in another room, handy for testing), `--config FILE`, `--set section.key=value`, `--write-config FILE`,
-`--screenshots DIR` (F12 saves a screenshot).
+The window sizes itself to your screen. `python -m MeiLee --room ferry`
+starts in another room.
 
-## Level editor
+## Make your own rooms
 
-```bash
-python -m MeiLee --edit            # or --edit ROOM to start in that room
-```
+![The level editor](docs/images/editor.png)
 
-The room is shown as it looks in the game. Pick a tile or a figure in the
-palette, or type its map character, and paint with the mouse:
+`python -m MeiLee --edit` opens the level editor. Rooms look just as they do
+in the game. Pick a tile or a figure from the palette and paint with the
+mouse; F9 plays the room from where the mouse points, and Ctrl+S saves.
 
 | Input | Action |
 |---|---|
 | left drag / right drag | paint / erase |
-| middle click (or Alt + click) | pick the tile under the mouse |
+| middle click | pick up the tile under the mouse |
 | Shift + drag | fill a rectangle |
-| `# = H ^ o v b c g W P`, `A-G`, `I-N`, or 1-0 | choose what to paint |
-| Ctrl + arrow | go to the room that way |
-| Ctrl + Shift + arrow | make a new room that way, or link the room already there |
-| F2 / T / U | rename the room, change its theme, set the gates it unlocks |
-| F4 / F1 | grid / help |
+| Ctrl + arrow | go to the next room |
+| Ctrl + Shift + arrow | make a new room next to this one |
+| F2 / T / U | name, theme, and which gates the room's seals open |
 | F5 | check that the game can still be finished |
-| F9 | play-test from the mouse position, unsaved changes included |
-| Ctrl+Z / Ctrl+Y / Ctrl+S | undo / redo / save |
+| F1 | all the keys |
 
-Edges that lead to another room are kept in step with it (walls, gaps and
-ladders), problems the game's checks find are listed as you work, and the
-mini map jumps to any room. `--rooms FILE` edits or plays another room file.
-
-## Configuration
-
-Every tunable value is in `MeiLee/config.py`: typed sections, each
-field with a description and unit. Values are layered: defaults, a TOML
-file, then `--set` overrides. `python -m MeiLee --write-config all.toml`
-writes every setting with comments.
-
-## Rooms
-
-The forty rooms are in `MeiLee/data/rooms.txt`, one block per room: a
-`[key]` line, settings (name, theme, exits, which gate groups it unlocks)
-and a 40 x 22 tile map between bars. The legend is at the top of the file.
-Rooms sit on an 8 x 6 grid that the game works out from the exits.
-
-```
-python -m MeiLee.levelcheck
-```
-
-checks that the game can be finished: starting with every gate shut, it
-collects the seals Mei Lee can reach, opens the gates that earns, and repeats
-until every seal is gathered and the Warden is in reach. The tests run the
-same check, plus `level.validate` (exits that line up, rooms that fit the
-grid, gates that can open, enemies with room to stand).
-
-## Code
-
-```
-MeiLee/
-  level.py      tile legend, room file format, validation
-  physics.py    bodies on tiles: gravity, walls, one-way platforms, ladders
-  world.py      the rules: Mei Lee, enemies, hazards, seals, gates, rooms (no pygame)
-  animation.py  which pose and frame a figure shows (pure)
-  poses.py      skeletons: joint angles to joint positions, run and walk cycles, cloth
-  raster.py     lit shapes to pixel art: tones, contact shadows, outlines
-  figures.py    Mei Lee, the Crow, the Golem and the Warden: costumes and moves
-  scenery.py    backdrops, tiles, seals, flames and blades for every theme, at any detail
-  render.py     frames: playfield, status line, map, title and ending
-  scroll.py     the title's hanging scroll and its drifting story
-  script.py     the handwritten broad-pen script, every letter as pen strokes
-  editor.py     the visual level editor
-  audio.py      sound effects and jingles synthesised with numpy
-  levelcheck.py can the game be finished?
-  config.py     every setting, TOML layering, generated documentation
-  font.py       the game's 5x7 pixel font
-  app.py        window, fixed-timestep loop, scenes
-  data/rooms.txt  the forty rooms
-  data/story.txt the backstory on the title scroll
-```
-
-## Tests
-
-```bash
-pip install -e .[dev]
-ruff check .
-pytest -q
-```
-
-The tests run headless. Besides unit tests of the rules, they play through
-real rooms with the real physics (clearing the first room by hand, jumping
-the spike pits, climbing a shaft into the room above) and soak every room
-with random input to check nobody ends up inside a wall.
-
-## History
-
-This repository started as a port of an old commercial game. It has been
-turned into this original game; the earlier code is in the git history
-(commit `1976a66`).
+Developers will find how the game is put together in
+[DEVELOPING.md](DEVELOPING.md).
 
 ## License
 

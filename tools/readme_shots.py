@@ -1,0 +1,256 @@
+"""Stage the README's pictures from the real game and save them to docs/images.
+
+    python tools/readme_shots.py
+
+Each scene starts a game in a room, places Mei Lee and her foes, plays a few
+moments and saves the frame. The cast banner and the portraits draw the
+figures large, on the game's own backdrops and tiles. Runs without a window.
+"""
+
+from __future__ import annotations
+
+import os
+import random
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import pygame  # noqa: E402
+
+from MeiLee.config import load_config  # noqa: E402
+from MeiLee.figures import CHARACTERS, WARDEN_MATERIALS, disc  # noqa: E402
+from MeiLee.level import load_rooms, rooms_file  # noqa: E402
+from MeiLee.raster import Canvas  # noqa: E402
+from MeiLee.render import Renderer  # noqa: E402
+from MeiLee.scenery import TileArt, _cap, backdrop  # noqa: E402
+from MeiLee.script import Script  # noqa: E402
+from MeiLee.world import Controls, Game, Kind, Mode  # noqa: E402
+
+OUT = ROOT / "docs" / "images"
+STEP = 1 / 50
+QUICK_FOES = ("enemies.crow_entry=0", "enemies.golem_entry=0")
+ART = 10                     # pixels per world unit in the banner and portraits (the game draws at 4)
+
+
+def game(room: str, col: int, row: int, *overrides: str) -> Game:
+    return Game(load_config(overrides=list(overrides)), ROOMS, start=(room, col, row))
+
+
+def run(g: Game, controls: Controls, ticks: int) -> None:
+    for _ in range(ticks):
+        g.update(controls, STEP)
+
+
+def hold_off(g: Game) -> None:
+    """Foes wait (wound up or standing) instead of striking while the scene is set."""
+    for enemy in g.state.enemies:
+        enemy.cooldown = 99.0
+
+
+def save(name: str, frame: pygame.Surface) -> None:
+    pygame.image.save(frame, str(OUT / f"{name}.png"))
+    print("saved", name)
+
+
+def shot(name: str, g: Game, show_map: bool = False) -> None:
+    frame = pygame.Surface(RENDERER.size)
+    RENDERER.draw_game(frame, g, show_map=show_map)
+    save(name, frame)
+
+
+def title() -> None:
+    frame = pygame.Surface(RENDERER.size)
+    RENDERER.draw_title(frame, 9.5, 0)
+    save("title", frame)
+
+
+def mountain_gate() -> None:
+    """A flying kick at a Crow winding up its staff."""
+    g = game("gate", 3, 20, *QUICK_FOES)
+    run(g, Controls(), 1)
+    crow = g.state.enemies[0]
+    crow.body.x, crow.body.facing = 140.0, -1
+    crow.mode, crow.timer, crow.cooldown = Mode.WINDUP, 9.0, 99.0
+    g.state.player.body.x = 88.0
+    run(g, Controls(right=True), 5)
+    run(g, Controls(right=True, fire=True), 1)
+    run(g, Controls(right=True), 6)
+    shot("mountain_gate", g)
+
+
+def terraces() -> None:
+    """Leaping up the rice terraces while a Golem stomps below."""
+    g = game("terraces", 11, 18, *QUICK_FOES)
+    run(g, Controls(), 2)
+    hold_off(g)
+    run(g, Controls(right=True), 4)
+    run(g, Controls(right=True, up=True), 1)
+    run(g, Controls(right=True), 9)
+    shot("terraces", g)
+
+
+def forge() -> None:
+    """Fire vents in the Mountain Forge, a Golem on the ledge, a Crow closing in."""
+    g = game("forge", 3, 15, "enemies.crow_entry=0.1", "enemies.golem_entry=0.1")
+    for _ in range(400):
+        run(g, Controls(), 1)
+        hold_off(g)
+        if g.state.room_time > 1 and g.vent_burning(10) and g.vent_burning(22):
+            break
+    run(g, Controls(fire=True), 4)
+    shot("forge", g)
+
+
+def archive() -> None:
+    """Climbing between the shelves of the Sealed Archive."""
+    g = game("archive", 22, 14, "enemies.crow_entry=0")
+    run(g, Controls(up=True), 1)
+    for _ in range(28):
+        hold_off(g)
+        run(g, Controls(up=True), 1)
+    shot("archive", g)
+
+
+def steps() -> None:
+    """Snow on the Thousand Steps, high above the monastery."""
+    g = game("steps", 15, 7, *QUICK_FOES)
+    run(g, Controls(), 2)
+    hold_off(g)
+    run(g, Controls(right=True, up=True), 1)
+    run(g, Controls(right=True), 11)
+    shot("steps", g)
+
+
+def summit() -> None:
+    """The Warden's ring blade flies high; Mei Lee ducks under it."""
+    g = game("summit", 15, 15, "enemies.warden_throw_every=0.8")
+    for _ in range(600):
+        run(g, Controls(down=True), 1)
+        warden = next((e for e in g.state.enemies if e.kind is Kind.WARDEN), None)
+        disc = next((d for d in g.state.discs if d.high), None)
+        if warden and disc and disc.x - g.state.player.body.x < 40:
+            break
+    shot("summit", g)
+
+
+def world_map() -> None:
+    """The map partway up the mountain."""
+    g = game("courtyard", 4, 15)
+    found = ("gate", "grove", "terraces", "ferry", "falls", "bridge", "quarry", "hermit", "caves", "courtyard",
+             "kitchen", "grotto", "spring", "tunnels", "storehouse", "shrine", "garden", "belltower", "library")
+    g.state.visited |= set(found)
+    for key in found[:12]:
+        g.state.collected[key] |= set(g.seals[key])
+    g.state.open_groups |= set("ABCGIDE")
+    run(g, Controls(), 1)
+    shot("map", g, show_map=True)
+
+
+def stage(theme: str, width: int, height: int, seed: int) -> tuple[pygame.Surface, int]:
+    """A backdrop with a strip of capped floor tiles; returns it and the floor's top row."""
+    surface = backdrop(theme, width, height, seed, ART)
+    art = TileArt(theme, ART)
+    floor = height - round(1.5 * art.t)
+    rng = random.Random(seed)
+    for x in range(0, width, art.t):
+        for y in range(floor, height, art.t):
+            surface.blit(art.stone(rng.randrange(TileArt.VARIANTS)), (x, y))
+        _cap(surface, art.p, x, floor, art.t, ART, rng)
+    return surface, floor
+
+
+def place(surface: pygame.Surface, style: str, move: str, frame: int, x: float, ground: int,
+          facing: int = 1, lift: float = 0.0, centre: bool = False) -> None:
+    """Draw a figure large with its feet at (x, ground), raised ``lift`` units, and a soft shadow below.
+
+    With ``centre`` the figure's whole outline, not its feet, is centred on ``x``.
+    """
+    sprite, (ax, ay) = CHARACTERS[style].render(move, frame, ART)
+    if facing < 0:
+        sprite, ax = pygame.transform.flip(sprite, True, False), sprite.get_width() - ax
+    left = x - sprite.get_width() / 2 if centre else x - ax
+    feet = left + ax
+    spread = sprite.get_width() * 0.55 / (1 + lift / 12)
+    shadow = pygame.Surface((round(spread), 3 * ART), pygame.SRCALPHA)
+    for k in range(4):
+        pygame.draw.ellipse(shadow, (0, 0, 0, 30), shadow.get_rect().inflate(-k * spread / 5, -k * ART * 0.6))
+    surface.blit(shadow, (round(feet - spread / 2), ground - 2 * ART))
+    surface.blit(sprite, (round(left), round(ground - lift * ART - ay)))
+
+
+def ring_blade(surface: pygame.Surface, x: float, y: float) -> None:
+    """The Warden's ring blade flying left, centred on (x, y), with streaks behind it."""
+    for k, alpha in enumerate((70, 45, 25)):
+        streak = pygame.Surface((14 * ART, max(1, ART // 3)), pygame.SRCALPHA)
+        streak.fill((255, 226, 160, alpha))
+        surface.blit(streak, (round(x + 2 * ART + k * 3 * ART), round(y + (k - 1) * 2.5 * ART)))
+    canvas = Canvas(12, 12, (6, 6), WARDEN_MATERIALS, ART)
+    disc(canvas, (0.0, 0.0), 0.6, 0)
+    surface.blit(canvas.to_surface(), (round(x - 6 * ART), round(y - 6 * ART)))
+
+
+def title_lettering(surface: pygame.Surface, text: str, y: int, fill: float = 0.86) -> None:
+    """A line in the title scroll's hand, as wide as ``fill`` of the picture, in pale ink with a shadow."""
+    size = 10 * ART * fill * surface.get_width() / Script(10 * ART, (0, 0, 0)).width(text)
+    shadow = Script(size, (34, 18, 30), seed=5).render(text)
+    ink = Script(size, (255, 236, 196), seed=5).render(text)
+    x = (surface.get_width() - ink.get_width()) // 2
+    surface.blit(shadow, (x + ART // 2, y + ART // 2))
+    surface.blit(ink, (x, y))
+
+
+def cast() -> None:
+    """Mei Lee and her foes at dusk under the game's title."""
+    surface, ground = stage("dusk", 1800, 860, seed=7)
+    title_lettering(surface, "The Adventures of Mei Lee", 3 * ART)
+    place(surface, "mei", "kick", 1, 400, ground, lift=7)
+    place(surface, "crow", "windup", 0, 760, ground, facing=-1)
+    place(surface, "golem", "windup", 0, 1070, ground, facing=-1)
+    place(surface, "warden", "throw", 1, 1550, ground, facing=-1)
+    ring_blade(surface, 1215, ground - 34 * ART)
+    save("cast", surface)
+
+
+def portrait(name: str, theme: str, seed: int, style: str, move: str, frame: int, facing: int = 1) -> None:
+    """One figure, large and centred, on a backdrop of its own."""
+    surface, ground = stage(theme, 540, 700, seed)
+    place(surface, style, move, frame, surface.get_width() / 2, ground, facing, centre=True)
+    save(name, surface)
+
+
+def portraits() -> None:
+    portrait("portrait_mei", "outdoor", 3, "mei", "stand", 0)
+    portrait("portrait_crow", "dusk", 11, "crow", "windup", 0, -1)
+    portrait("portrait_golem", "cave", 8, "golem", "windup", 0, -1)
+    portrait("portrait_warden", "night", 2, "warden", "throw", 0, -1)
+
+
+def editor() -> None:
+    from MeiLee.editor import Editor
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "rooms.txt"
+        shutil.copy(rooms_file(), path)
+        ed = Editor(load_config(), path, start="courtyard", detail=3)
+        ed.selected = "o"
+        pygame.mouse.set_pos((560, 40 + 13 * 24 + 5))
+        ed.say("NOW EDITING TEMPLE COURTYARD", (150, 148, 160))
+        ed.draw()
+        save("editor", ed.screen.copy())
+
+
+if __name__ == "__main__":
+    pygame.init()
+    pygame.display.set_mode((1, 1))
+    OUT.mkdir(parents=True, exist_ok=True)
+    ROOMS = load_rooms()
+    RENDERER = Renderer(4)
+    scenes = {f.__name__: f for f in (cast, portraits, title, mountain_gate, terraces, forge, archive, steps,
+                                      summit, world_map, editor)}
+    for name in sys.argv[1:] or scenes:
+        scenes[name]()
