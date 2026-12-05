@@ -18,6 +18,17 @@ architecture, read it for conventions), Tir Na Nog remake.
 * Graphics improvements come later, on request. Figures are original
   placeholders until sprites are decoded.
 
+## Next steps (in order)
+
+1. Floor rule: find readers of `$4EFA/$4F11/$4F28` (see docs "Floor
+   collision") and replace `terrain.py`'s pixel inference.
+2. Room handlers at `$4ED1` (docs "Per-room handlers"): lantern-opened
+   passages first (they gate progress), then traps; decode the `$43AB`
+   stamp format so changes are read from the tape.
+3. Fight rules: script a fight in the harness for knock-down states and
+   hit rules; kick pose.
+4. Ending, extra falls (`$437B/$437F`), room colours, sound.
+
 ## Where things stand
 
 See README "Status" and `docs/reverse-engineering.md` "Open questions".

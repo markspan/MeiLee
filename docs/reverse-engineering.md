@@ -136,6 +136,47 @@ writing characters with `$17FA` (A = char, X = row, Y = column).
 Falls (lives): `$28`. Extra fall thresholds: next at `$437F`, step `$437B`
 (3 bytes each); score bytes `$41-$43`. Exact number base still open.
 
+## Per-room handlers
+
+Word table at `$4ED1`, one routine per room, run during play: traps, moving
+objects and the passages that open when a room's lanterns are gone. Room 0's
+is a bare `RTS`.
+
+| Room | Handler | Room | Handler |
+|---|---|---|---|
+| 0 | `$362E` | 10 | `$3B9E` |
+| 1 | `$3665` | 11 | `$3C7C` |
+| 2 | `$3692` | 12 | `$3CAC` |
+| 3 | `$36EE` | 13 | `$3E38` |
+| 4 | `$374C` | 14 | `$3E68` |
+| 5 | `$3897` | 15 | `$3EB8` |
+| 6 | `$3996` | 16 | `$3ED2` |
+| 7 | `$39AF` | 17 | `$3F47` |
+| 8 | `$3AC0` | 18 | `$3F5D` |
+| 9 | `$3B9E`?, see note | 19 | `$3CC8` |
+
+Note: the table read from `$4ED1` is offset by one entry relative to the
+room-count checks found in the code (e.g. the room 15 check `LDA $39` sits in
+`$3ED2+`); confirm the index base with the harness before relying on it.
+Shared progress counters `$4EA4-$4EA6` are decremented by several rooms'
+scripts and tested by others: they carry "passage opened" state between
+rooms.
+
+Cells are changed with `$17FA`: A = object number, X = row, Y = column. The
+object number indexes a stamp table at `$43AB` (two bytes per object); stamp
+format: open. Making the scripts fire in the harness needs a proper room
+entry (through an exit), not the shortcut at `$0A65`: with the shortcut only
+room 6 changed a cell.
+
+## Floor collision
+
+`$5313` reads the three cells under an actor's outline and, for each glyph
+byte, ANDs it with the actor's outline masks (`$CAE0`, `$CB00`, `$CB20`).
+Non-zero results are recorded by nibble (two multicolour pixels) in tables
+`$4EFA`, `$4F11`, `$4F28`. Which nibble values count as standing ground is
+decided by the code that reads those tables: next step to port the exact
+floor rule (the port's pixel inference is the stand-in).
+
 ## Symbols
 
 A fragment of the assembler's symbol table survives at `$8F00+` (tape):
