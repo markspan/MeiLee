@@ -99,10 +99,11 @@ def test_enemies_spawn_attack_and_can_be_knocked_down() -> None:
     cfg = Config()
     game = Game(dataclasses.replace(cfg, enemies=dataclasses.replace(cfg.enemies, first_room=0)),
                 (flat_room(),), seed=3)
-    run(game, Controls(), cfg.enemies.respawn_delay * 2 + STEP)
+    run(game, Controls(), cfg.enemies.yamo_entry + STEP)
     kinds = {e.kind for e in game.state.enemies}
     assert kinds == {EnemyKind.NINJA, EnemyKind.YAMO}
 
+    assert game.state.enemies[0].kind is EnemyKind.NINJA        # the Ninja comes first
     ninja = next(e for e in game.state.enemies if e.kind is EnemyKind.NINJA)
     p = game.state.player.body
     ninja.body.x, ninja.body.y, ninja.cooldown = p.x + 10, p.y, 10.0

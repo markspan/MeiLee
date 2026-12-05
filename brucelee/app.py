@@ -8,12 +8,13 @@ from pathlib import Path
 import pygame
 
 from . import render
+from .animation import frame_for
 from .assets import GameAssets
 from .config import Config
-from .render import SCREEN_H, SCREEN_W, Pose, centred_text, draw_figure, draw_text
-from .sprites import PLAYER_POSES, PlayerAction
+from .render import SCREEN_H, SCREEN_W, Pose, centred_text, draw_figure, draw_text, pose_surface
+from .sprites import ActorKind
 from .terrain import build_all
-from .world import Action, Controls, EnemyKind, Game, Phase, Player
+from .world import Action, Body, Controls, EnemyKind, Game, Phase
 
 
 @dataclass(slots=True)
@@ -39,30 +40,6 @@ class KeyMap:
         return Controls(held(self.left), held(self.right), held(self.up), held(self.down), held(self.fire))
 
 
-def player_pose(player: Player) -> tuple[int, bool]:
-    """Tape pose number for the player's state, and whether to mirror it.
-
-    Only the right-facing versions of most poses have been identified, so
-    left-facing ones are mirrored, except running, which has its own images.
-    """
-    b = player.body
-    left = b.facing < 0
-    match b.action:
-        case Action.RUN:
-            cycle = PLAYER_POSES[PlayerAction.RUN_LEFT if left else PlayerAction.RUN_RIGHT]
-            return cycle[int(b.stride * len(cycle)) % len(cycle)], False
-        case Action.AIR:
-            seq = PLAYER_POSES[PlayerAction.LEAP if b.vx else PlayerAction.JUMP]
-            step = 0 if b.vy < 0 else len(seq) - 1
-            return seq[step], left
-        case Action.STRIKE:
-            return PLAYER_POSES[PlayerAction.PUNCH][0], left
-        case Action.DUCK:
-            return PLAYER_POSES[PlayerAction.DUCK][0], left
-        case _:
-            return PLAYER_POSES[PlayerAction.STAND][0], left
-
-
 class App:
     """Owns the window and runs the title and play scenes."""
 
@@ -80,7 +57,7 @@ class App:
         self.room_images = [render.render_room(r, assets.charset(r), colours) for r in assets.rooms]
         self.screenshots = screenshots
         self.clock = pygame.time.Clock()
-        self._poses: dict[tuple[int, bool], pygame.Surface] = {}
+        self._poses: dict[tuple[int, bool, int], pygame.Surface] = {}
 
     def run(self) -> None:
         while self._title():
@@ -141,21 +118,39 @@ class App:
         draw_text(self.frame, f"ROOM {s.room + 1:02d}", 250, 4, cfg.colours.status_text)
 
         height = cfg.player.height
+        tape = cfg.screen.use_tape_sprites and bool(self.assets.images)
         for enemy in s.enemies:
             b = enemy.body
+            kind = ActorKind.NINJA if enemy.kind is EnemyKind.NINJA else ActorKind.YAMO
+            if tape:
+                self._blit_figure(kind, b, enemy.strike_timer > 0, top)
+                continue
             colour = cfg.colours.ninja if enemy.kind is EnemyKind.NINJA else cfg.colours.yamo
             bulk = 1.0 if enemy.kind is EnemyKind.NINJA else 2.0
             pose = Pose(b.facing, b.stride, b.action is Action.AIR, False, False,
                         "punch" if enemy.strike_timer > 0 else "", b.action is Action.DOWN, bulk)
             draw_figure(self.frame, b.x, top + b.y, height, colour, pose)
         p, b = s.player, s.player.body
-        pose = Pose(b.facing, b.stride, b.action is Action.AIR, b.action is Action.CLIMB,
-                    b.action is Action.DUCK, p.strike, b.action is Action.DOWN)
-        draw_figure(self.frame, b.x, top + b.y, height, cfg.colours.player, pose)
+        if tape:
+            self._blit_figure(ActorKind.PLAYER, b, bool(p.strike), top)
+        else:
+            pose = Pose(b.facing, b.stride, b.action is Action.AIR, b.action is Action.CLIMB,
+                        b.action is Action.DUCK, p.strike, b.action is Action.DOWN)
+            draw_figure(self.frame, b.x, top + b.y, height, cfg.colours.player, pose)
         if paused:
             centred_text(self.frame, "PAUSED", 100, cfg.colours.status_text)
         if s.phase is Phase.GAME_OVER:
             centred_text(self.frame, "GAME OVER", 100, cfg.colours.status_text)
+
+    def _blit_figure(self, kind: ActorKind, body: Body, striking: bool, top: int) -> None:
+        """Draw a figure with the tape's images, feet at the body's position."""
+        frame = frame_for(kind, body, striking)
+        key = (frame.pose, frame.mirror, kind.layers)
+        if key not in self._poses:
+            self._poses[key] = pose_surface(self.assets.images, *key)
+        image = self._poses[key]
+        x = round(body.x - image.get_width() / 2)
+        self.frame.blit(image, (x, round(top + body.y - image.get_height())))
 
     def _present(self) -> None:
         sc = self.cfg.screen

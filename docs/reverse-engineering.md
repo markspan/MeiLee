@@ -83,6 +83,26 @@ Sprites are hi-res and X-expanded. A figure is two overlaid sprites: pose
 `p` = images `p` (sprite 0) and `p + 1` (sprite 1), each in its own colour.
 Current pose per actor: `$4F5B,X`.
 
+### Actors and animation states
+
+Three actors share one numbering of animation states (`$4F58,X`); the pose
+drawn is `state + base`. Sprite layers per actor: `$275A,X` and `$275D,X`.
+
+| Actor | X | Base | Sprites | Colours |
+|---|---|---|---|---|
+| player | 0 | -1 | 0 + 1 | yellow, black |
+| Yamo | 1 | 69 | 2 + 3 | green, black |
+| Ninja | 2 | 139 | 4 only | black |
+
+States seen: 0 entering, 1/3 stand left/right, 5/7 punch left/right, 9 jump,
+15+17 walk left, 19+21 walk right, 31/33 jump, 39+41 leap, 43+45 Yamo
+waiting off-screen, 49+51 Ninja strike, 67 duck, 69 climb (down 0.62 px a
+frame).
+
+Room 0, idle player: the Ninja enters after 16 frames at the right edge of
+the upper ledge, walks left at about 1.2 px a frame, climbs down and strikes
+alternating 49/51. The Yamo enters after 424 frames, also from the right.
+
 Measured (player, `tools/re`): stand 2; run right 18/20 and left 14/16, 3
 frames each, about 84 px/s; jump 8, 30, 32 (12 px hop); leap 38, 40 (about
 48 px, 11 px high); punch 6 for 12 frames; duck 66. Kick, climb and the
@@ -104,8 +124,8 @@ player 1.
 
 ## Open questions (next steps)
 
-1. **Poses**: kick, climb, falling, and the Ninja's and Yamo's poses; the
-   animation tables proper (record more actions in the harness).
+1. **Poses**: kick, falling and knock-down states; enemy behaviour beyond
+   room 0 (entry points per room, climbing decisions, hit rules).
 2. **Terrain**: which character codes are floor, climbable and lanterns. The
    port infers terrain from pixels until this is decoded.
 3. **Room links**: the port walks rooms 0-19 in order; the real map has

@@ -95,7 +95,7 @@ class PlayerConfig:
     width: int = param(12, "Collision box width.", "px")
     height: int = param(32, "Collision box height.", "px")
     run_speed: float = param(84.0, "Running speed.", "px/s", "measured: 64 px in 38 frames")
-    climb_speed: float = param(40.0, "Climbing speed.", "px/s", "estimate")
+    climb_speed: float = param(31.0, "Climbing speed.", "px/s", "measured: Ninja, 0.62 px a frame")
     jump_speed: float = param(96.0, "Upward speed at take-off.", "px/s", "measured: 12 px high hop")
     leap_speed: float = param(60.0, "Forward speed of a leap.", "px/s", "measured: about 48 px per leap")
     gravity: float = param(384.0, "Downward acceleration.", "px/s^2", "measured: fits the 12 px hop")
@@ -112,14 +112,18 @@ class PlayerConfig:
 class EnemyConfig:
     """Ninja and Yamo behaviour (faithful in spirit)."""
 
-    ninja_speed: float = param(45.0, "Ninja walking speed.", "px/s", "estimate")
-    yamo_speed: float = param(35.0, "Yamo walking speed.", "px/s", "estimate")
+    ninja_speed: float = param(60.0, "Ninja walking speed.", "px/s", "measured: 1.2 px a frame")
+    yamo_speed: float = param(62.0, "Yamo walking speed.", "px/s", "measured: 1.25 px a frame")
     ninja_hits: int = param(1, "Hits needed to knock the Ninja down.", "hits", "estimate")
     yamo_hits: int = param(3, "Hits needed to knock the Yamo down.", "hits", "estimate")
     knockdown_time: float = param(3.0, "Time a knocked-down enemy stays down.", "s", "estimate")
     attack_range: int = param(16, "Distance at which an enemy strikes.", "px", "estimate")
     attack_cooldown: float = param(0.9, "Time between an enemy's strikes.", "s", "estimate")
-    respawn_delay: float = param(2.0, "Delay before an enemy re-enters a room.", "s", "estimate")
+    ninja_entry: float = param(0.3, "Time after entering a room before the Ninja appears.", "s",
+                               "measured in room 0: 16 frames")
+    yamo_entry: float = param(8.5, "Time after entering a room before the Yamo appears.", "s",
+                              "measured in room 0: 424 frames")
+    enter_from_right: bool = param(True, "Enemies enter at the right edge.", "", "measured in room 0")
     first_room: int = param(1, "First room in which enemies appear.", "room", "estimate")
 
 

@@ -147,7 +147,7 @@ class GameState:
     score: int = 0
     falls: int = 0
     phase: Phase = Phase.PLAYING
-    spawn_timer: float = 0.0
+    room_time: float = 0.0
     events: list[str] = field(default_factory=list)   # for sound and tests
 
 
@@ -266,10 +266,12 @@ class Game:
     # ------------------------------------------------------------- enemies
     def _update_enemies(self, dt: float) -> None:
         cfg, s = self.cfg.enemies, self.state
-        if s.room >= cfg.first_room and len(s.enemies) < len(EnemyKind):
-            s.spawn_timer -= dt
-            if s.spawn_timer <= 0:
-                self._spawn_enemy()
+        s.room_time += dt
+        if s.room >= cfg.first_room:
+            present = {e.kind for e in s.enemies}
+            for kind, delay in ((EnemyKind.NINJA, cfg.ninja_entry), (EnemyKind.YAMO, cfg.yamo_entry)):
+                if kind not in present and s.room_time >= delay:
+                    self._spawn_enemy(kind)
         p = s.player.body
         for enemy in s.enemies:
             b = enemy.body
@@ -296,14 +298,11 @@ class Game:
             enemy.strike_timer = max(0.0, enemy.strike_timer - dt)
             move_body(b, self.room_terrain, self.cfg.player.gravity, self.cfg.player.max_fall, dt)
 
-    def _spawn_enemy(self) -> None:
-        present = {e.kind for e in self.state.enemies}
-        kind = next(k for k in EnemyKind if k not in present)
-        x = 1.0 if self.rng.random() < 0.5 else FIELD_W - 2.0
-        body = Body(x, 0.0)
+    def _spawn_enemy(self, kind: EnemyKind) -> None:
+        x = FIELD_W - 2.0 if self.cfg.enemies.enter_from_right else 1.0
+        body = Body(x, 0.0, facing=-1 if self.cfg.enemies.enter_from_right else 1)
         self._settle(body)
         self.state.enemies.append(Enemy(kind, body))
-        self.state.spawn_timer = self.cfg.enemies.respawn_delay
 
     # --------------------------------------------------------------- rooms
     def _change_room_at_edges(self) -> None:
@@ -315,7 +314,7 @@ class Game:
         s.room = target
         b.x = 1.0 if step > 0 else FIELD_W - 2.0
         s.enemies.clear()
-        s.spawn_timer = self.cfg.enemies.respawn_delay
+        s.room_time = 0.0
         s.events.append("room")
         if not standing_on_surface(self.room_terrain, b):
             b.action, b.fall_start, b.vy = Action.AIR, b.y, 0.0

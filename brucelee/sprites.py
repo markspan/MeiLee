@@ -17,14 +17,15 @@ sprites stretched to double width.
 
 A *figure* on screen is two images drawn on top of each other in different
 colours: pose ``p`` uses images ``p`` and ``p + 1``. Which poses an action
-uses was measured by playing the original in ``tools/re`` (see
-:data:`PLAYER_POSES`); the animation tables themselves are not decoded yet.
+uses was measured by playing the original in ``tools/re``: every figure
+shares one set of animation states (:class:`Anim`) and the pose is the state
+plus a base per actor (:class:`ActorKind`). The Ninja has one layer only.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum, auto
+from enum import Enum, IntEnum
 
 from .image import MemoryImage
 
@@ -67,23 +68,47 @@ def decode_images(image: MemoryImage) -> tuple[SpriteImage, ...]:
     return tuple(decode_image(image, n) for n in range(IMAGE_COUNT))
 
 
-class PlayerAction(Enum):
-    STAND = auto()
-    RUN_RIGHT = auto()
-    RUN_LEFT = auto()
-    JUMP = auto()
-    LEAP = auto()
-    PUNCH = auto()
-    DUCK = auto()
+class Anim(IntEnum):
+    """Animation states shared by every figure (the original's ``$4F58,X``).
+
+    The pose shown is ``state + ActorKind.base``. Values measured in
+    ``tools/re``; L/R pairs face left/right. Two-step cycles alternate a
+    state with ``state + 2``.
+    """
+
+    STAND_LEFT = 1
+    STAND_RIGHT = 3
+    PUNCH_LEFT = 5
+    PUNCH_RIGHT = 7
+    JUMP = 9
+    WALK_LEFT = 15
+    WALK_RIGHT = 19
+    JUMP_RISE = 31
+    LEAP = 39
+    WAIT = 43            # Yamo before entering
+    STRIKE_LEFT = 49     # Ninja's attack
+    DUCK = 67
+    CLIMB = 69
 
 
-#: Pose sequences measured on the original (one entry per animation step).
-PLAYER_POSES: dict[PlayerAction, tuple[int, ...]] = {
-    PlayerAction.STAND: (2,),
-    PlayerAction.RUN_RIGHT: (18, 20),
-    PlayerAction.RUN_LEFT: (14, 16),
-    PlayerAction.JUMP: (8, 30, 32),
-    PlayerAction.LEAP: (38, 40),
-    PlayerAction.PUNCH: (6,),
-    PlayerAction.DUCK: (66,),
-}
+class ActorKind(Enum):
+    """Who is drawn: pose base and number of sprite layers."""
+
+    PLAYER = (-1, 2)
+    YAMO = (69, 2)
+    NINJA = (139, 1)
+
+    @property
+    def base(self) -> int:
+        return self.value[0]
+
+    @property
+    def layers(self) -> int:
+        return self.value[1]
+
+    def pose(self, state: int) -> int:
+        return state + self.base
+
+
+#: Two-step cycles (state, state + 2).
+CYCLES = frozenset({Anim.WALK_LEFT, Anim.WALK_RIGHT, Anim.LEAP, Anim.STRIKE_LEFT, Anim.WAIT})

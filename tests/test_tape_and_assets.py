@@ -102,9 +102,11 @@ def test_sprite_images_narrow_and_wide() -> None:
 
 @needs_tape
 def test_real_tape_has_all_sprite_images() -> None:
-    from brucelee.sprites import IMAGE_COUNT, PLAYER_POSES
+    from brucelee.sprites import IMAGE_COUNT, ActorKind, Anim
     assets = decode_assets(build_image(load_tape(Path(TAPE))))
     assert len(assets.images) == IMAGE_COUNT
-    for poses in PLAYER_POSES.values():
-        for pose in poses:
-            assert assets.images[pose].rows and assets.images[pose + 1].rows
+    for kind in ActorKind:
+        for state in Anim:
+            pose = kind.pose(state)
+            if pose >= 0 and pose + kind.layers <= IMAGE_COUNT:
+                assert any(assets.images[pose].rows)

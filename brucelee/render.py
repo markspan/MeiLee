@@ -126,16 +126,17 @@ def draw_figure(target: pygame.Surface, x: float, y: float, height: int, colour:
         pygame.draw.line(target, rgb, shoulder, hand, w)
 
 
-def pose_surface(images: tuple[SpriteImage, ...], pose: int, flip: bool = False) -> pygame.Surface:
-    """A figure from the tape: images ``pose`` and ``pose + 1`` overlaid, stretched.
+def pose_surface(images: tuple[SpriteImage, ...], pose: int, flip: bool = False,
+                 layers: int = 2) -> pygame.Surface:
+    """A figure from the tape: images ``pose`` (and ``pose + 1``) overlaid, stretched.
 
     The surface is transparent outside the figure; its bottom edge is the
     sprite's bottom row.
     """
-    layers = (images[pose], images[pose + 1])
-    width = max(layer.width for layer in layers) * PIXEL_STRETCH
+    parts = images[pose:pose + layers]
+    width = max(part.width for part in parts) * PIXEL_STRETCH
     surface = pygame.Surface((width, 21), pygame.SRCALPHA)
-    for layer in layers:
+    for layer in parts:
         rgb = PALETTE[layer.colour]
         for x, y in layer.pixels():
             surface.fill(rgb, (x * PIXEL_STRETCH, y, PIXEL_STRETCH, 1))
