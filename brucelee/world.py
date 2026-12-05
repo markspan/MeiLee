@@ -1,0 +1,321 @@
+"""Game rules: bodies, the player, the two enemies, rooms and scoring.
+
+Pure Python with no pygame, so every rule can be tested headless. Positions
+are in playfield pixels: ``x`` is the centre of a body, ``y`` its feet, with
+``y = 0`` at the top of the room and one double-height cell 16 pixels tall.
+
+The rules are faithful in spirit. Values that have not yet been measured on
+the original are marked ``"estimate"`` in :mod:`brucelee.config`.
+"""
+
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, field
+from enum import Enum, auto
+
+from .assets import ROOM_COLUMNS, ROOM_ROWS
+from .config import Config
+from .terrain import TERRAIN_ROWS, Terrain, TerrainMap
+
+CELL_W, CELL_H = 8, 16
+ROW_H = 8                                # terrain resolution (half cells)
+FIELD_W, FIELD_H = ROOM_COLUMNS * CELL_W, ROOM_ROWS * CELL_H
+
+
+@dataclass(frozen=True, slots=True)
+class Controls:
+    """One update's input, already mapped from keys or a joystick."""
+
+    left: bool = False
+    right: bool = False
+    up: bool = False
+    down: bool = False
+    fire: bool = False
+
+    @property
+    def horizontal(self) -> int:
+        return int(self.right) - int(self.left)
+
+
+class Action(Enum):
+    STAND = auto()
+    RUN = auto()
+    AIR = auto()
+    CLIMB = auto()
+    DUCK = auto()
+    STRIKE = auto()
+    DOWN = auto()
+
+
+@dataclass(slots=True)
+class Body:
+    """Something that moves under gravity on the room's terrain."""
+
+    x: float
+    y: float
+    vx: float = 0.0
+    vy: float = 0.0
+    facing: int = 1
+    action: Action = Action.STAND
+    fall_start: float = 0.0
+    stride: float = 0.0
+
+    def cell(self) -> tuple[int, int]:
+        """Column and terrain row (half cell) at the body's waist."""
+        return int(self.x // CELL_W), int((self.y - ROW_H - 1) // ROW_H)
+
+
+def surface_below(terrain: TerrainMap, x: float, y_from: float, y_to: float) -> float | None:
+    """Top edge of the first surface crossed between two foot heights, if any."""
+    col = int(x // CELL_W)
+    for row in range(TERRAIN_ROWS):
+        top = row * ROW_H
+        if y_from <= top <= y_to and terrain.at(col, row) & Terrain.SURFACE:
+            return float(top)
+    return None
+
+
+def standing_on_surface(terrain: TerrainMap, body: Body) -> bool:
+    col = int(body.x // CELL_W)
+    row, rest = divmod(body.y, ROW_H)
+    return rest == 0 and bool(terrain.at(col, int(row)) & Terrain.SURFACE)
+
+
+def can_climb(terrain: TerrainMap, body: Body) -> bool:
+    col, row = body.cell()
+    return bool(terrain.at(col, row) & Terrain.CLIMB)
+
+
+def move_body(body: Body, terrain: TerrainMap, gravity: float, max_fall: float, dt: float) -> float | None:
+    """Advance a free body; returns the fall height when it lands, else ``None``."""
+    body.x = min(max(body.x + body.vx * dt, 0.0), FIELD_W - 1.0)
+    if body.action is Action.CLIMB:
+        body.y = min(max(body.y + body.vy * dt, CELL_H), float(FIELD_H))
+        return None
+    if body.action is not Action.AIR and standing_on_surface(terrain, body):
+        return None
+    if body.action is not Action.AIR:
+        body.action, body.fall_start, body.vy = Action.AIR, body.y, 0.0
+    body.vy = min(body.vy + gravity * dt, max_fall)
+    new_y = body.y + body.vy * dt
+    if body.vy > 0:
+        landing = surface_below(terrain, body.x, body.y, new_y)
+        if landing is not None:
+            body.y, body.vy = landing, 0.0
+            body.action = Action.STAND
+            return landing - body.fall_start
+    body.y = min(new_y, float(FIELD_H))
+    return None
+
+
+class EnemyKind(Enum):
+    NINJA = auto()
+    YAMO = auto()
+
+
+@dataclass(slots=True)
+class Enemy:
+    kind: EnemyKind
+    body: Body
+    hits: int = 0
+    down_timer: float = 0.0
+    cooldown: float = 0.0
+    strike_timer: float = 0.0
+
+
+@dataclass(slots=True)
+class Player:
+    body: Body
+    strike: str = ""
+    strike_timer: float = 0.0
+    down_timer: float = 0.0
+
+
+class Phase(Enum):
+    PLAYING = auto()
+    GAME_OVER = auto()
+
+
+@dataclass(slots=True)
+class GameState:
+    """Everything that changes during a game."""
+
+    room: int
+    player: Player
+    enemies: list[Enemy] = field(default_factory=list)
+    score: int = 0
+    falls: int = 0
+    phase: Phase = Phase.PLAYING
+    spawn_timer: float = 0.0
+    events: list[str] = field(default_factory=list)   # for sound and tests
+
+
+class Game:
+    """Owns the rules; call :meth:`update` once per logic tick."""
+
+    def __init__(self, cfg: Config, terrain: tuple[TerrainMap, ...], seed: int | None = None):
+        self.cfg = cfg
+        self.terrain = terrain
+        self.rng = random.Random(seed)
+        start_x, start_row = cfg.player.start
+        player = Player(Body(float(start_x), float(start_row * CELL_H)))
+        self.state = GameState(room=0, player=player, falls=cfg.player.lives)
+        self._settle(player.body)
+
+    # ------------------------------------------------------------- helpers
+    @property
+    def room_terrain(self) -> TerrainMap:
+        return self.terrain[self.state.room]
+
+    def _settle(self, body: Body) -> None:
+        """Drop a body straight down onto the nearest surface below it."""
+        landing = surface_below(self.room_terrain, body.x, body.y, float(FIELD_H))
+        body.y = landing if landing is not None else float(FIELD_H)
+        body.action = Action.STAND
+
+    # -------------------------------------------------------------- update
+    def update(self, controls: Controls, dt: float) -> None:
+        dt *= self.cfg.timing.game_speed
+        s = self.state
+        s.events.clear()
+        if s.phase is not Phase.PLAYING:
+            return
+        self._update_player(controls, dt)
+        self._update_enemies(dt)
+        self._change_room_at_edges()
+
+    def _update_player(self, controls: Controls, dt: float) -> None:
+        cfg, p = self.cfg.player, self.state.player
+        b = p.body
+        if p.down_timer > 0:
+            p.down_timer -= dt
+            b.vx = 0.0
+            if p.down_timer <= 0:
+                b.action = Action.STAND
+            return
+        if p.strike_timer > 0:
+            p.strike_timer -= dt
+            if p.strike_timer <= 0:
+                p.strike, b.action = "", Action.STAND
+        h = controls.horizontal
+        if h:
+            b.facing = h
+
+        terrain = self.room_terrain
+        if b.action is Action.CLIMB:
+            b.vx = 0.0
+            b.vy = cfg.climb_speed * (int(controls.down) - int(controls.up))
+            b.stride = (b.stride + abs(b.vy) * dt / CELL_H) % 1
+            if not can_climb(terrain, b) or (h and standing_on_surface(terrain, b)):
+                b.action, b.vy = Action.STAND, 0.0
+                self._settle(b)
+        elif b.action in (Action.STAND, Action.RUN, Action.DUCK, Action.STRIKE):
+            if controls.fire and not p.strike:
+                p.strike = "kick" if h else "punch"
+                p.strike_timer = cfg.attack_time
+                b.action = Action.STRIKE
+                self._player_attacks()
+            if (controls.up or controls.down) and can_climb(terrain, b) and not p.strike:
+                b.action, b.vx = Action.CLIMB, 0.0
+            elif controls.up and not p.strike:
+                b.action, b.fall_start = Action.AIR, b.y
+                b.vy = -cfg.jump_speed
+                b.vx = h * cfg.leap_speed
+                self.state.events.append("jump")
+            elif controls.down and not p.strike:
+                b.action, b.vx = Action.DUCK, 0.0
+            elif not p.strike:
+                b.vx = h * cfg.run_speed
+                b.action = Action.RUN if h else Action.STAND
+                b.stride = (b.stride + abs(b.vx) * dt / (2 * CELL_W)) % 1
+            else:
+                b.vx = 0.0
+
+        fall = move_body(b, terrain, cfg.gravity, cfg.max_fall, dt)
+        if fall is not None and fall > cfg.fatal_fall:
+            self._knock_player_down("fall")
+
+    def _player_attacks(self) -> None:
+        p, reach = self.state.player, self.cfg.player.attack_reach
+        for enemy in self.state.enemies:
+            if enemy.down_timer > 0:
+                continue
+            dx = (enemy.body.x - p.body.x) * p.body.facing
+            if 0 < dx <= reach + self.cfg.player.width and abs(enemy.body.y - p.body.y) < CELL_H:
+                enemy.hits += 1
+                self.state.events.append("hit")
+                e = self.cfg.enemies
+                needed = e.ninja_hits if enemy.kind is EnemyKind.NINJA else e.yamo_hits
+                if enemy.hits >= needed:
+                    enemy.hits, enemy.down_timer = 0, self.cfg.enemies.knockdown_time
+                    enemy.body.action = Action.DOWN
+                    self.state.score += self.cfg.score.knockdown
+                    self.state.events.append("knockdown")
+
+    def _knock_player_down(self, cause: str) -> None:
+        s = self.state
+        s.falls -= 1
+        s.events.append(cause)
+        s.player.body.action = Action.DOWN
+        s.player.down_timer = self.cfg.enemies.knockdown_time / 2
+        if s.falls <= 0:
+            s.phase = Phase.GAME_OVER
+            s.events.append("game over")
+
+    # ------------------------------------------------------------- enemies
+    def _update_enemies(self, dt: float) -> None:
+        cfg, s = self.cfg.enemies, self.state
+        if s.room >= cfg.first_room and len(s.enemies) < len(EnemyKind):
+            s.spawn_timer -= dt
+            if s.spawn_timer <= 0:
+                self._spawn_enemy()
+        p = s.player.body
+        for enemy in s.enemies:
+            b = enemy.body
+            if enemy.down_timer > 0:
+                enemy.down_timer -= dt
+                if enemy.down_timer <= 0:
+                    b.action = Action.STAND
+                continue
+            enemy.cooldown = max(0.0, enemy.cooldown - dt)
+            speed = cfg.ninja_speed if enemy.kind is EnemyKind.NINJA else cfg.yamo_speed
+            dx = p.x - b.x
+            b.facing = 1 if dx >= 0 else -1
+            same_level = abs(p.y - b.y) < CELL_H
+            if same_level and abs(dx) <= cfg.attack_range:
+                b.vx = 0.0
+                if enemy.cooldown == 0 and s.player.down_timer <= 0:
+                    enemy.cooldown = cfg.attack_cooldown
+                    enemy.strike_timer = self.cfg.player.attack_time
+                    self._knock_player_down("struck")
+            else:
+                b.vx = b.facing * speed
+                b.action = Action.RUN
+                b.stride = (b.stride + speed * dt / (2 * CELL_W)) % 1
+            enemy.strike_timer = max(0.0, enemy.strike_timer - dt)
+            move_body(b, self.room_terrain, self.cfg.player.gravity, self.cfg.player.max_fall, dt)
+
+    def _spawn_enemy(self) -> None:
+        present = {e.kind for e in self.state.enemies}
+        kind = next(k for k in EnemyKind if k not in present)
+        x = 1.0 if self.rng.random() < 0.5 else FIELD_W - 2.0
+        body = Body(x, 0.0)
+        self._settle(body)
+        self.state.enemies.append(Enemy(kind, body))
+        self.state.spawn_timer = self.cfg.enemies.respawn_delay
+
+    # --------------------------------------------------------------- rooms
+    def _change_room_at_edges(self) -> None:
+        s, b = self.state, self.state.player.body
+        step = 1 if b.x >= FIELD_W - 1 else -1 if b.x <= 0 else 0
+        target = s.room + step
+        if not step or not 0 <= target < len(self.terrain):
+            return
+        s.room = target
+        b.x = 1.0 if step > 0 else FIELD_W - 2.0
+        s.enemies.clear()
+        s.spawn_timer = self.cfg.enemies.respawn_delay
+        s.events.append("room")
+        if not standing_on_surface(self.room_terrain, b):
+            b.action, b.fall_start, b.vy = Action.AIR, b.y, 0.0
