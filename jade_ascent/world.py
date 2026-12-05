@@ -1,0 +1,840 @@
+"""Game rules: Mei, the enemies, hazards, seals, gates and rooms.
+
+Pure Python with no pygame, so every rule can be tested headless. Call
+:meth:`Game.update` once per logic tick with that tick's :class:`Controls`.
+
+Mei runs, jumps (steerable in the air), climbs ladders and vines, ducks,
+punches when standing and does a flying kick when fire is pressed while
+moving or in the air. Jade seals open gates: a gate group opens once every
+room that unlocks it has given up all its seals. Crows climb after Mei and
+swing high (duck under them); Golems stay on their floor and punch low; the
+Warden on the summit throws discs, high and low in turn.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from enum import Enum, auto
+
+from .config import Config
+from .level import COLUMNS, FIELD_H, FIELD_W, ROWS, SOLID, TILE, Marker, Room, Tile, start_room
+from .physics import (
+    Body,
+    climb,
+    fits,
+    floor_beside,
+    is_solid,
+    ladder_below,
+    ladder_overlaps,
+    ladder_x,
+    move,
+    overlaps,
+    supports,
+    tile_box,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Controls:
+    """One tick's input, already mapped from keys or a joystick."""
+
+    left: bool = False
+    right: bool = False
+    up: bool = False
+    down: bool = False
+    fire: bool = False
+
+    @property
+    def horizontal(self) -> int:
+        return int(self.right) - int(self.left)
+
+
+class Mode(Enum):
+    STAND = auto()
+    RUN = auto()
+    AIR = auto()
+    CLIMB = auto()
+    DUCK = auto()
+    PUNCH = auto()
+    KICK = auto()
+    RECOVER = auto()        # brief pause after landing a kick
+    DOWN = auto()           # knocked down
+    WINDUP = auto()         # enemy about to strike
+    STRIKE = auto()         # enemy strike or throw, shown briefly
+    STAGGER = auto()        # enemy reeling from a blow
+    DEFEATED = auto()       # the Warden, for good
+
+
+class Kind(Enum):
+    CROW = auto()
+    GOLEM = auto()
+    WARDEN = auto()
+
+
+class Phase(Enum):
+    PLAYING = auto()
+    GAME_OVER = auto()
+    VICTORY = auto()
+
+
+#: Body sizes per figure: half width, height (px).
+SIZES = {Kind.CROW: (5.0, 30.0), Kind.GOLEM: (7.0, 32.0), Kind.WARDEN: (7.0, 40.0)}
+MARKER_KIND = {Marker.CROW: Kind.CROW, Marker.GOLEM: Kind.GOLEM, Marker.WARDEN: Kind.WARDEN}
+STRIKE_SHOW_TIME = 0.15        # how long an enemy holds its strike pose (s)
+WARDEN_ENTRY = 1.0             # the Warden steps out this long after Mei arrives (s)
+SAME_LEVEL = 6.0               # feet closer than this count as the same floor (px)
+SPIKE_INSET = 3                # spikes hurt only in the lower part of their tile (px)
+DISC_HALF = (3.0, 2.0)         # half width and half height of a disc (px)
+BLADE_HALF = 3.0               # half size of a blade (px)
+FRICTION = 6.0                 # decay rate of knock-back speed (1/s)
+
+
+class RoomView:
+    """The current room's tiles as the rules see them: seals taken, gates open.
+
+    Beyond an edge with an exit the edge tiles continue, so floors and ladders
+    lead out of the room; beyond any other edge, and everywhere outside when
+    ``sealed`` (enemies never leave a room), is stone.
+    """
+
+    def __init__(self, room: Room, collected: set[tuple[int, int]], open_groups: set[str],
+                 sealed: bool = False):
+        self.room, self.sealed = room, sealed
+        self.grid = [[self._resolve(c, r, collected, open_groups) for c in range(COLUMNS)]
+                     for r in range(ROWS)]
+
+    def _resolve(self, col: int, row: int, collected: set[tuple[int, int]], open_groups: set[str]) -> Tile:
+        tile = self.room.tile(col, row)
+        if tile is Tile.SEAL and (col, row) in collected:
+            return Tile.AIR
+        if tile is Tile.GATE and self.room.char(col, row) in open_groups:
+            near = [self.room.tile(col, r) for r in (row - 1, row + 1) if 0 <= r < ROWS]
+            return Tile.LADDER if Tile.LADDER in near else Tile.AIR
+        return tile
+
+    def kind(self, column: int, row: int) -> Tile:
+        inside_c, inside_r = 0 <= column < COLUMNS, 0 <= row < ROWS
+        if inside_c and inside_r:
+            return self.grid[row][column]
+        if self.sealed or (not inside_c and not inside_r):
+            return Tile.STONE
+        if not inside_c:
+            side, edge = ("left", self.grid[row][0]) if column < 0 else ("right", self.grid[row][COLUMNS - 1])
+        else:
+            side, edge = ("up", self.grid[0][column]) if row < 0 else ("down", self.grid[ROWS - 1][column])
+        if side not in self.room.exits:
+            return Tile.STONE
+        if edge in SOLID:
+            return Tile.STONE
+        return edge if edge in (Tile.PLATFORM, Tile.LADDER) else Tile.AIR
+
+
+@dataclass(slots=True)
+class Player:
+    body: Body
+    mode: Mode = Mode.STAND
+    timer: float = 0.0
+    invulnerable: float = 0.0
+    fire_held: bool = False
+    up_held: bool = False
+    anim: float = 0.0
+    hit: set[int] = field(default_factory=set)       # enemies struck by the current attack
+
+
+@dataclass(slots=True)
+class Enemy:
+    ident: int
+    kind: Kind
+    body: Body
+    hp: int
+    mode: Mode = Mode.STAND
+    timer: float = 0.0
+    cooldown: float = 0.0
+    throw_timer: float = 0.0
+    throws: int = 0
+    climb_dir: int = 0
+    anim: float = 0.0
+
+
+@dataclass(slots=True)
+class Disc:
+    x: float
+    y: float
+    vx: float
+    high: bool
+
+    def box(self) -> tuple[float, float, float, float]:
+        hw, hh = DISC_HALF
+        return self.x - hw, self.y - hh, self.x + hw, self.y + hh
+
+
+@dataclass(slots=True)
+class Blade:
+    x: float
+    y: float
+    vx: float
+
+    def box(self) -> tuple[float, float, float, float]:
+        return self.x - BLADE_HALF, self.y - BLADE_HALF, self.x + BLADE_HALF, self.y + BLADE_HALF
+
+
+@dataclass(slots=True)
+class GameState:
+    """Everything that changes during a game."""
+
+    room: str
+    player: Player
+    lives: int
+    next_life: int
+    score: int = 0
+    phase: Phase = Phase.PLAYING
+    phase_timer: float = 0.0
+    time: float = 0.0
+    room_time: float = 0.0
+    enemies: list[Enemy] = field(default_factory=list)
+    discs: list[Disc] = field(default_factory=list)
+    blades: list[Blade] = field(default_factory=list)
+    pending: list[tuple[Kind, int, int, float]] = field(default_factory=list)
+    collected: dict[str, set[tuple[int, int]]] = field(default_factory=dict)
+    open_groups: set[str] = field(default_factory=set)
+    visited: set[str] = field(default_factory=set)       # rooms Mei has been in, for the map
+    warden_defeated: bool = False
+    victory_timer: float = 0.0
+    events: list[str] = field(default_factory=list)      # for sound and tests
+
+
+class Game:
+    """Owns the rules for one run."""
+
+    def __init__(self, cfg: Config, rooms: dict[str, Room]):
+        self.cfg, self.rooms = cfg, rooms
+        self.seals = {key: frozenset(room.positions(Tile.SEAL)) for key, room in rooms.items()}
+        self.vents = {key: tuple(room.positions(Tile.VENT)) for key, room in rooms.items()}
+        self.gates = {key: room.gates() for key, room in rooms.items()}
+        key, col, row = start_room(rooms)
+        if cfg.game.start_room:
+            if cfg.game.start_room not in rooms:
+                raise ValueError(f"unknown start room {cfg.game.start_room!r}")
+            key, col, row = cfg.game.start_room, *self._entry_point(rooms[cfg.game.start_room])
+        p = cfg.player
+        body = Body(ladder_x(col), float((row + 1) * TILE), p.width / 2, float(p.height), grounded=True)
+        body.apex = body.y
+        self.state = GameState(key, Player(body), cfg.game.lives, cfg.game.extra_life_every,
+                               collected={k: set() for k in rooms})
+        self._ident = 0
+        self._enter_room()
+
+    @staticmethod
+    def _entry_point(room: Room) -> tuple[int, int]:
+        """A standing place for a test start: the first floor tile with room above."""
+        for row in range(ROWS - 2, 3, -1):
+            for col in range(2, COLUMNS - 2):
+                if room.tile(col, row + 1) in SOLID | {Tile.PLATFORM} and all(
+                        room.tile(c, r) not in SOLID for r in range(row - 3, row + 1) for c in (col - 1, col, col + 1)):
+                    return col, row
+        return COLUMNS // 2, ROWS - 2
+
+    # --------------------------------------------------------------- queries
+    @property
+    def room(self) -> Room:
+        return self.rooms[self.state.room]
+
+    def seals_left(self, key: str | None = None) -> int:
+        key = key or self.state.room
+        return len(self.seals[key] - self.state.collected[key])
+
+    def vent_burning(self, column: int) -> bool:
+        hz = self.cfg.hazards
+        phase = (self.state.room_time + (column % 3) * hz.vent_period / 3) % hz.vent_period
+        return phase < hz.vent_active
+
+    def flame_box(self, column: int, row: int) -> tuple[float, float, float, float]:
+        return column * TILE + 1, (row - self.cfg.hazards.vent_height) * TILE, column * TILE + 7, row * TILE
+
+    def player_vulnerable(self) -> bool:
+        p, s = self.state.player, self.state
+        return (p.mode is not Mode.DOWN and p.invulnerable <= 0 and s.phase is Phase.PLAYING
+                and not s.warden_defeated)
+
+    # ---------------------------------------------------------------- update
+    def update(self, controls: Controls, dt: float) -> None:
+        s = self.state
+        dt *= self.cfg.timing.game_speed
+        s.events.clear()
+        pressed = controls.fire and not s.player.fire_held
+        jump = controls.up and not s.player.up_held
+        s.player.fire_held, s.player.up_held = controls.fire, controls.up
+        if s.phase is not Phase.PLAYING:
+            s.phase_timer += dt
+            return
+        s.time += dt
+        s.room_time += dt
+        self._update_player(controls, pressed, jump, dt)
+        if s.phase is not Phase.PLAYING:
+            return
+        self._update_blades(dt)
+        self._spawn_enemies()
+        for enemy in s.enemies:
+            self._update_enemy(enemy, dt)
+        self._update_discs(dt)
+        self._player_hazards()
+        self._collect_seals()
+        self._use_exits()
+        if s.warden_defeated:
+            s.victory_timer += dt
+            if s.victory_timer >= self.cfg.game.victory_delay:
+                s.phase, s.phase_timer = Phase.VICTORY, 0.0
+                s.events.append("victory")
+
+    # ------------------------------------------------------------------ Mei
+    def _physics(self, body: Body, dt: float, view: RoomView | None = None):
+        p = self.cfg.player
+        return move(body, view or self.view, dt, p.gravity, p.max_fall)
+
+    def _update_player(self, c: Controls, pressed: bool, jump: bool, dt: float) -> None:
+        p, b, pc = self.state.player, self.state.player.body, self.cfg.player
+        p.invulnerable = max(0.0, p.invulnerable - dt)
+        h = c.horizontal
+        if (p.mode not in (Mode.CLIMB, Mode.DOWN) and b.half_width < pc.width / 2
+                and not self._widen(b, pc.width / 2) and ladder_overlaps(self.view, b)):
+            p.mode, b.vx, b.vy = Mode.CLIMB, 0.0, 0.0      # still in a shaft: back on the ladder
+        if p.mode is Mode.DOWN:
+            self._player_down(dt)
+            return
+        if p.mode is Mode.CLIMB:
+            self._player_climb(c, dt)
+            return
+        if p.mode is Mode.PUNCH:
+            self._player_punch(dt)
+            return
+        if p.mode is Mode.KICK:
+            self._player_strikes(self._attack_box("kick"), self.cfg.combat.kick_damage)
+            result = self._physics(b, dt)
+            p.anim += dt
+            if result.landed or b.grounded:
+                p.mode, p.timer, b.vx = Mode.RECOVER, self.cfg.combat.kick_recover, 0.0
+                self._check_fall(result.fall)
+            return
+        if p.mode is Mode.RECOVER:
+            p.timer -= dt
+            b.vx = 0.0
+            self._physics(b, dt)
+            if p.timer <= 0:
+                p.mode = Mode.STAND
+            return
+        if p.mode is Mode.AIR:
+            if c.up and ladder_overlaps(self.view, b):
+                self._start_climb()
+                return
+            if pressed:
+                self._start_kick(h)
+                return
+            if h:
+                b.vx, b.facing = h * pc.air_speed, h
+            p.anim += dt
+            result = self._physics(b, dt)
+            if result.landed:
+                p.mode = Mode.STAND
+                self._check_fall(result.fall)
+            return
+
+        # On the ground: STAND, RUN or DUCK.
+        if not b.grounded:
+            self._set_height(pc.height)
+            p.mode = Mode.AIR
+            self._physics(b, dt)
+            return
+        if pressed:
+            if h:
+                self._start_kick(h)
+                return
+            if p.mode is not Mode.DUCK:
+                self._start_punch()
+                return
+        if c.up and p.mode is not Mode.DUCK and ladder_overlaps(self.view, b):
+            self._start_climb()
+            return
+        if jump and p.mode is not Mode.DUCK:
+            b.vy, b.vx, b.grounded, b.apex = -pc.jump_speed, h * pc.run_speed, False, b.y
+            if h:
+                b.facing = h
+            p.mode, p.anim = Mode.AIR, 0.0
+            self.state.events.append("jump")
+        elif c.down and p.mode is not Mode.DUCK and ladder_below(self.view, b):
+            self._start_climb()
+            return
+        elif c.down:
+            p.mode, b.vx = Mode.DUCK, 0.0
+            self._set_height(pc.duck_height)
+        elif p.mode is Mode.DUCK and not fits(b, self.view, pc.height):
+            b.vx = 0.0
+        else:
+            self._set_height(pc.height)
+            b.vx = h * pc.run_speed
+            if h:
+                b.facing = h
+                p.anim += dt
+            p.mode = Mode.RUN if h else Mode.STAND
+        result = self._physics(b, dt)
+        if result.landed:
+            self._check_fall(result.fall)
+
+    def _set_height(self, height: float) -> None:
+        self.state.player.body.height = float(height)
+
+    def _widen(self, body: Body, half_width: float, view: RoomView | None = None) -> bool:
+        """Take back the full width after climbing, if it fits here."""
+        narrow = body.half_width
+        body.half_width = half_width
+        if fits(body, view or self.view):
+            return True
+        body.half_width = narrow
+        return False
+
+    def _start_climb(self) -> None:
+        p, b = self.state.player, self.state.player.body
+        self._set_height(self.cfg.player.height)
+        p.mode, b.vx, b.vy = Mode.CLIMB, 0.0, 0.0
+        b.x = ladder_x(b.column)
+        b.half_width = self.cfg.player.climb_width / 2
+
+    def _player_climb(self, c: Controls, dt: float) -> None:
+        p, b, pc = self.state.player, self.state.player.body, self.cfg.player
+        b.vx = b.vy = 0.0
+        h = c.horizontal
+        if h:
+            level = floor_beside(self.view, b, h, pc.step_off_snap)
+            if level is not None:
+                b.y, b.facing, b.grounded, b.apex = level, h, True, level
+                p.mode = Mode.RUN
+                return
+        direction = int(c.down) - int(c.up)
+        if not direction:
+            return
+        p.anim += dt
+        result = climb(b, self.view, direction * pc.climb_speed * dt)
+        if result.stepped_off:
+            p.mode, b.grounded, b.apex = Mode.STAND, True, b.y
+        elif result.fell:
+            p.mode, b.grounded, b.apex = Mode.AIR, False, b.y
+
+    def _start_punch(self) -> None:
+        p = self.state.player
+        p.mode, p.timer, p.anim = Mode.PUNCH, self.cfg.combat.punch_time, 0.0
+        p.body.vx = 0.0
+        p.hit.clear()
+        self.state.events.append("punch")
+
+    def _player_punch(self, dt: float) -> None:
+        p, cb = self.state.player, self.cfg.combat
+        p.timer -= dt
+        p.anim += dt
+        p.body.vx = 0.0
+        if cb.punch_time * 0.2 <= p.timer <= cb.punch_time * 0.75:
+            self._player_strikes(self._attack_box("punch"), cb.punch_damage)
+        self._physics(p.body, dt)
+        if p.timer <= 0:
+            p.mode = Mode.STAND
+
+    def _start_kick(self, h: int) -> None:
+        p, b, cb = self.state.player, self.state.player.body, self.cfg.combat
+        self._set_height(self.cfg.player.height)
+        if h:
+            b.facing = h
+        b.vx = b.facing * cb.kick_speed
+        if b.grounded:
+            b.vy, b.grounded, b.apex = -cb.kick_lift, False, b.y
+        p.mode, p.anim = Mode.KICK, 0.0
+        p.hit.clear()
+        self.state.events.append("kick")
+
+    def _attack_box(self, kind: str) -> tuple[float, float, float, float]:
+        b, cb = self.state.player.body, self.cfg.combat
+        f = b.facing
+        if kind == "punch":
+            x0 = b.x + f * b.half_width
+            x1 = x0 + f * cb.punch_reach
+            y0, y1 = b.y - b.height * 0.85, b.y - b.height * 0.45
+        else:
+            x0, x1 = b.x, b.x + f * (b.half_width + cb.kick_reach)
+            y0, y1 = b.y - b.height * 0.65, b.y - 2
+        return min(x0, x1), y0, max(x0, x1), y1
+
+    def _player_strikes(self, box: tuple[float, float, float, float], damage: int) -> None:
+        p = self.state.player
+        for enemy in self.state.enemies:
+            if enemy.ident in p.hit or enemy.mode in (Mode.DOWN, Mode.DEFEATED):
+                continue
+            if overlaps(box, enemy.body.box()):
+                p.hit.add(enemy.ident)
+                self._damage_enemy(enemy, damage, p.body.facing)
+
+    def _check_fall(self, fall: float) -> None:
+        if fall > self.cfg.player.hurt_fall and self.player_vulnerable():
+            self._hurt_player(None, "fall")
+
+    def _hurt_player(self, source_x: float | None, cause: str) -> None:
+        s, p, cb = self.state, self.state.player, self.cfg.combat
+        b = p.body
+        s.lives -= 1
+        s.events += ["hurt", cause]
+        self._set_height(self.cfg.player.height)
+        direction = (1 if b.x >= source_x else -1) if source_x is not None else -b.facing
+        p.mode, p.timer, p.anim = Mode.DOWN, cb.down_time, 0.0
+        b.vx = direction * cb.knockback
+        if b.grounded:
+            b.vy, b.grounded, b.apex = -60.0, False, b.y
+
+    def _player_down(self, dt: float) -> None:
+        s, p = self.state, self.state.player
+        b = p.body
+        p.timer -= dt
+        p.anim += dt
+        b.vx *= max(0.0, 1.0 - FRICTION * dt)
+        self._physics(b, dt)
+        if p.timer <= 0 and b.grounded:
+            if s.lives <= 0:
+                s.phase, s.phase_timer = Phase.GAME_OVER, 0.0
+                s.events.append("game over")
+                return
+            p.mode, b.vx = Mode.STAND, 0.0
+            p.invulnerable = self.cfg.combat.invulnerable_time
+
+    # ------------------------------------------------------------- scoring
+    def _add_score(self, points: int) -> None:
+        s = self.state
+        s.score += points
+        while s.score >= s.next_life:
+            s.lives += 1
+            s.next_life += self.cfg.game.extra_life_every
+            s.events.append("extra life")
+
+    def _collect_seals(self) -> None:
+        b = self.state.player.body
+        box = b.box()
+        for row in b.rows():
+            for col in b.columns():
+                if self.view.kind(col, row) is Tile.SEAL and overlaps(box, tile_box(col, row, 1)):
+                    self._collect(col, row)
+
+    def _collect(self, col: int, row: int) -> None:
+        s = self.state
+        s.collected[s.room].add((col, row))
+        self._add_score(self.cfg.score.seal)
+        s.events.append("seal")
+        if not self.seals_left():
+            for group in sorted(self.room.unlocks - s.open_groups):
+                if all(not self.seals_left(k) for k, r in self.rooms.items() if group in r.unlocks):
+                    s.open_groups.add(group)
+                    self._add_score(self.cfg.score.gate)
+                    s.events.append("gate")
+        self._build_views()
+
+    # ------------------------------------------------------------- hazards
+    def _hazard_boxes(self, body: Body) -> bool:
+        """Whether spikes, flames or blades touch the body."""
+        box = body.box()
+        for row in range(body.rows().start - 1, body.rows().stop + 1):
+            for col in body.columns():
+                tile = self.view.kind(col, row)
+                if tile is Tile.SPIKES and overlaps(box, (col * TILE + 1, row * TILE + SPIKE_INSET,
+                                                          col * TILE + 7, row * TILE + TILE)):
+                    return True
+        for col, row in self.vents[self.state.room]:
+            if self.vent_burning(col) and overlaps(box, self.flame_box(col, row)):
+                return True
+        return any(overlaps(box, blade.box()) for blade in self.state.blades)
+
+    def _player_hazards(self) -> None:
+        if self.player_vulnerable() and self._hazard_boxes(self.state.player.body):
+            self._hurt_player(None, "hazard")
+
+    def _update_blades(self, dt: float) -> None:
+        for blade in self.state.blades:
+            nx = blade.x + blade.vx * dt
+            lead = math.floor((nx + math.copysign(BLADE_HALF, blade.vx)) / TILE)
+            row = math.floor(blade.y / TILE)
+            if (is_solid(self.enemy_view, lead, row) or not supports(self.enemy_view, lead, row + 1)
+                    or not BLADE_HALF <= nx <= FIELD_W - BLADE_HALF):
+                blade.vx = -blade.vx
+            else:
+                blade.x = nx
+
+    # ------------------------------------------------------------- enemies
+    def _spawn_enemies(self) -> None:
+        s = self.state
+        due = [entry for entry in s.pending if entry[3] <= s.room_time]
+        for kind, col, row, _ in due:
+            s.pending.remove((kind, col, row, _))
+            if kind is Kind.WARDEN and s.warden_defeated:
+                continue
+            hw, height = SIZES[kind]
+            self._ident += 1
+            body = Body(ladder_x(col), float((row + 1) * TILE), hw, height, grounded=True)
+            body.apex = body.y
+            body.facing = 1 if s.player.body.x >= body.x else -1
+            enemy = Enemy(self._ident, kind, body, self._max_hp(kind))
+            enemy.throw_timer = self.cfg.enemies.warden_throw_every
+            s.enemies.append(enemy)
+            s.events.append("enemy")
+
+    def _max_hp(self, kind: Kind) -> int:
+        e = self.cfg.enemies
+        return {Kind.CROW: e.crow_hp, Kind.GOLEM: e.golem_hp, Kind.WARDEN: e.warden_hp}[kind]
+
+    def _damage_enemy(self, enemy: Enemy, damage: int, direction: int) -> None:
+        s, sc, ec = self.state, self.cfg.score, self.cfg.enemies
+        enemy.hp -= damage
+        enemy.anim = 0.0
+        if enemy.hp > 0:
+            self._add_score(sc.hit)
+            s.events.append("hit")
+            enemy.mode, enemy.timer = Mode.STAGGER, ec.stagger_time
+            enemy.body.vx = direction * self.cfg.combat.knockback
+            return
+        s.events.append("knockdown")
+        enemy.body.vx = 0.0
+        if enemy.kind is Kind.WARDEN:
+            enemy.mode = Mode.DEFEATED
+            s.warden_defeated = True
+            s.discs.clear()
+            self._add_score(sc.warden_down)
+            return
+        enemy.mode, enemy.timer = Mode.DOWN, ec.down_time
+        self._add_score(sc.crow_down if enemy.kind is Kind.CROW else sc.golem_down)
+
+    def _update_enemy(self, enemy: Enemy, dt: float) -> None:
+        b = enemy.body
+        enemy.anim += dt
+        enemy.cooldown = max(0.0, enemy.cooldown - dt)
+        if enemy.mode in (Mode.DOWN, Mode.STAGGER, Mode.WINDUP, Mode.STRIKE):
+            enemy.timer -= dt
+            b.vx = b.vx * max(0.0, 1.0 - FRICTION * dt) if enemy.mode is Mode.STAGGER else 0.0
+            self._physics(b, dt, self.enemy_view)
+            if enemy.timer > 0:
+                return
+            if enemy.mode is Mode.WINDUP:
+                self._enemy_strike(enemy)
+                enemy.mode, enemy.timer, enemy.anim = Mode.STRIKE, STRIKE_SHOW_TIME, 0.0
+                return
+            if enemy.mode is Mode.DOWN:
+                enemy.hp = self._max_hp(enemy.kind)
+            enemy.mode = Mode.STAND
+            return
+        if enemy.mode is Mode.DEFEATED:
+            b.vx = 0.0
+            self._physics(b, dt, self.enemy_view)
+            return
+        if enemy.mode is Mode.CLIMB:
+            self._enemy_climb(enemy, dt)
+        else:
+            if b.grounded:
+                if enemy.kind is Kind.WARDEN:
+                    self._warden_think(enemy, dt)
+                else:
+                    self._fighter_think(enemy)
+            else:
+                b.vx = 0.0
+            self._physics(b, dt, self.enemy_view)
+        if enemy.kind is not Kind.WARDEN and self._hazard_boxes(b):
+            enemy.mode, enemy.timer, enemy.anim, b.vx = Mode.DOWN, self.cfg.enemies.down_time, 0.0, 0.0
+            self.state.events.append("knockdown")
+
+    def _walk(self, enemy: Enemy, direction: int, speed: float) -> None:
+        """Walk on, but never off a ledge or into spikes."""
+        b, view = enemy.body, self.enemy_view
+        b.facing = direction
+        probe = math.floor((b.x + direction * (b.half_width + 1)) / TILE)
+        row = round(b.y / TILE)
+        if not supports(view, probe, row) or view.kind(probe, row - 1) is Tile.SPIKES:
+            b.vx, enemy.mode = 0.0, Mode.STAND
+        else:
+            b.vx, enemy.mode = direction * speed, Mode.RUN
+
+    def _reach(self, kind: Kind) -> int:
+        e = self.cfg.enemies
+        return {Kind.CROW: e.crow_reach, Kind.GOLEM: e.golem_reach, Kind.WARDEN: e.warden_reach}[kind]
+
+    def _try_windup(self, enemy: Enemy) -> bool:
+        """Start a blow when Mei is in reach on the same floor."""
+        b, pb = enemy.body, self.state.player.body
+        dx = pb.x - b.x
+        if abs(pb.y - b.y) > SAME_LEVEL or enemy.cooldown > 0 or not self.player_vulnerable():
+            return False
+        if abs(dx) > b.half_width + self._reach(enemy.kind) + pb.half_width - 2:
+            return False
+        e = self.cfg.enemies
+        b.facing = 1 if dx >= 0 else -1
+        b.vx = 0.0
+        enemy.mode, enemy.anim = Mode.WINDUP, 0.0
+        enemy.timer = {Kind.CROW: e.crow_windup, Kind.GOLEM: e.golem_windup, Kind.WARDEN: e.warden_windup}[enemy.kind]
+        return True
+
+    def _fighter_think(self, enemy: Enemy) -> None:
+        """Crows and Golems: close in on Mei; Crows take ladders to reach her."""
+        b, pb, e = enemy.body, self.state.player.body, self.cfg.enemies
+        speed = e.crow_speed if enemy.kind is Kind.CROW else e.golem_speed
+        dx = pb.x - b.x
+        if abs(pb.y - b.y) <= SAME_LEVEL:
+            if self._try_windup(enemy):
+                return
+            if abs(dx) > b.half_width + pb.half_width + 4:
+                self._walk(enemy, 1 if dx > 0 else -1, speed)
+            else:
+                b.facing, b.vx, enemy.mode = (1 if dx >= 0 else -1), 0.0, Mode.STAND
+            return
+        if enemy.kind is Kind.CROW:
+            target = self._choose_ladder(enemy)
+            if target is not None:
+                col, direction = target
+                lx = ladder_x(col)
+                if abs(b.x - lx) <= 1.5:
+                    b.x, b.vx, enemy.mode, enemy.climb_dir = lx, 0.0, Mode.CLIMB, direction
+                    b.half_width = self.cfg.player.climb_width / 2
+                else:
+                    self._walk(enemy, 1 if lx > b.x else -1, speed)
+                return
+        if abs(dx) > 4:
+            self._walk(enemy, 1 if dx > 0 else -1, speed)
+        else:
+            b.vx, enemy.mode = 0.0, Mode.STAND
+
+    def _segment(self, col: int, row: int) -> tuple[int, int]:
+        """Top and bottom rows of the ladder through (col, row)."""
+        view, top, bottom = self.enemy_view, row, row
+        while top - 1 >= 0 and view.kind(col, top - 1) is Tile.LADDER:
+            top -= 1
+        while bottom + 1 < ROWS and view.kind(col, bottom + 1) is Tile.LADDER:
+            bottom += 1
+        return top, bottom
+
+    def _choose_ladder(self, enemy: Enemy) -> tuple[int, int] | None:
+        """The nearest ladder on this floor that leads toward Mei, and the climb direction."""
+        b, view = enemy.body, self.enemy_view
+        direction = -1 if self.state.player.body.y < b.y else 1
+        feet = round(b.y / TILE)
+        best: tuple[float, int] | None = None
+        for col in range(COLUMNS):
+            if direction < 0:
+                if feet - 1 < 0 or view.kind(col, feet - 1) is not Tile.LADDER:
+                    continue
+                top, _ = self._segment(col, feet - 1)
+                if top == 0 or view.kind(col, top - 1) in SOLID:
+                    continue
+            else:
+                if view.kind(col, feet) is not Tile.LADDER or view.kind(col, feet - 1) is Tile.LADDER:
+                    continue
+                _, bottom = self._segment(col, feet)
+                if bottom >= ROWS - 1 or not supports(view, col, bottom + 1):
+                    continue
+            if not self._walkable(b.column, col, feet):
+                continue
+            distance = abs(ladder_x(col) - b.x)
+            if best is None or distance < best[0]:
+                best = (distance, col)
+        return (best[1], direction) if best else None
+
+    def _walkable(self, start: int, end: int, feet: int) -> bool:
+        view = self.enemy_view
+        step = 1 if end >= start else -1
+        for col in range(start, end + step, step):
+            if not supports(view, col, feet) or view.kind(col, feet - 1) is Tile.SPIKES:
+                return False
+            if any(is_solid(view, col, r) for r in range(feet - 4, feet)):
+                return False
+        return True
+
+    def _enemy_climb(self, enemy: Enemy, dt: float) -> None:
+        b = enemy.body
+        result = climb(b, self.enemy_view, enemy.climb_dir * self.cfg.enemies.crow_climb * dt)
+        if result.stepped_off:
+            enemy.mode, b.grounded, b.apex = Mode.STAND, True, b.y
+        elif result.fell:
+            enemy.mode, b.grounded, b.apex = Mode.STAND, False, b.y
+        elif result.blocked:
+            enemy.climb_dir = -enemy.climb_dir
+        if enemy.mode is not Mode.CLIMB:
+            self._widen(b, SIZES[enemy.kind][0], self.enemy_view)
+
+    def _warden_think(self, enemy: Enemy, dt: float) -> None:
+        """Keep some distance and throw discs, high and low in turn; strike when close."""
+        b, pb, e = enemy.body, self.state.player.body, self.cfg.enemies
+        dx = pb.x - b.x
+        b.facing = 1 if dx >= 0 else -1
+        enemy.throw_timer -= dt
+        if self._try_windup(enemy):
+            return
+        if enemy.throw_timer <= 0 and abs(dx) > 24 and self.player_vulnerable():
+            enemy.throw_timer = e.warden_throw_every
+            high = enemy.throws % 2 == 0
+            enemy.throws += 1
+            y = b.y - 24 if high else b.y - 5
+            self.state.discs.append(Disc(b.x + b.facing * (b.half_width + 3), y, b.facing * e.disc_speed, high))
+            self.state.events.append("throw")
+            enemy.mode, enemy.timer, enemy.anim, b.vx = Mode.STRIKE, STRIKE_SHOW_TIME * 2, 0.0, 0.0
+            return
+        if abs(dx) > e.warden_keep_away:
+            self._walk(enemy, b.facing, e.warden_speed)
+        else:
+            b.vx, enemy.mode = 0.0, Mode.STAND
+
+    def _enemy_strike(self, enemy: Enemy) -> None:
+        b, e = enemy.body, self.cfg.enemies
+        f = b.facing
+        reach = self._reach(enemy.kind)
+        y0, y1 = {Kind.CROW: (28, 20), Kind.GOLEM: (22, 6), Kind.WARDEN: (32, 8)}[enemy.kind]
+        x1 = b.x + f * (b.half_width + reach)
+        box = (min(b.x, x1), b.y - y0, max(b.x, x1), b.y - y1)
+        self.state.events.append("swing")
+        enemy.cooldown = {Kind.CROW: e.crow_cooldown, Kind.GOLEM: e.golem_cooldown,
+                          Kind.WARDEN: e.warden_cooldown}[enemy.kind]
+        if self.player_vulnerable() and overlaps(box, self.state.player.body.box()):
+            self._hurt_player(b.x, "struck")
+
+    def _update_discs(self, dt: float) -> None:
+        s = self.state
+        for disc in list(s.discs):
+            disc.x += disc.vx * dt
+            col, row = math.floor(disc.x / TILE), math.floor(disc.y / TILE)
+            if not 0 <= disc.x <= FIELD_W or is_solid(self.enemy_view, col, row):
+                s.discs.remove(disc)
+            elif self.player_vulnerable() and overlaps(disc.box(), s.player.body.box()):
+                s.discs.remove(disc)
+                self._hurt_player(disc.x, "disc")
+
+    # --------------------------------------------------------------- rooms
+    def _build_views(self) -> None:
+        s = self.state
+        self.view = RoomView(self.room, s.collected[s.room], s.open_groups)
+        self.enemy_view = RoomView(self.room, s.collected[s.room], s.open_groups, sealed=True)
+
+    def _enter_room(self) -> None:
+        s, e = self.state, self.cfg.enemies
+        s.visited.add(s.room)
+        s.room_time = 0.0
+        s.enemies.clear()
+        s.discs.clear()
+        self._build_views()
+        room = self.room
+        s.blades = [Blade(ladder_x(c), r * TILE + TILE / 2, self.cfg.hazards.blade_speed)
+                    for c, r in room.positions(Marker.BLADE)]
+        delays = {Kind.CROW: e.crow_entry, Kind.GOLEM: e.golem_entry, Kind.WARDEN: WARDEN_ENTRY}
+        s.pending = [(MARKER_KIND[m], c, r, delays[MARKER_KIND[m]]) for m, c, r in room.markers
+                     if m in MARKER_KIND]
+
+    def _use_exits(self) -> None:
+        s, b = self.state, self.state.player.body
+        exits = self.room.exits
+        middle = b.y - b.height / 2
+        moves = (("left", b.x < 0, FIELD_W, 0), ("right", b.x >= FIELD_W, -FIELD_W, 0),
+                 ("up", middle < 0, 0, FIELD_H), ("down", middle > FIELD_H, 0, -FIELD_H))
+        for side, crossed, dx, dy in moves:
+            if crossed and side in exits:
+                s.room = exits[side]
+                b.x += dx
+                b.y += dy
+                b.apex += dy
+                s.events.append("room")
+                self._enter_room()
+                return

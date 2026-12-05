@@ -1,166 +1,158 @@
-"""Rules on a synthetic room: no tape needed."""
+"""Seals and gates, room changes, hazards, extra lives and the Warden."""
 
 from __future__ import annotations
 
-import dataclasses
+from helpers import FLOOR, STEP, game, room, run
 
-import pytest
-
-from brucelee.assets import ROOM_ROWS, Cell, CharsetId, Exit, Lantern, Room
-from brucelee.config import Config, PlayerConfig
-from brucelee.terrain import TERRAIN_ROWS, Terrain, TerrainMap
-from brucelee.world import FIELD_W, ROW_H, Action, Controls, EnemyKind, Game, Phase
-
-COLUMNS = 40
-STEP = 1 / 50
+from jade_ascent.config import GameConfig, HazardConfig, ScoreConfig
+from jade_ascent.level import FIELD_W, TILE, Tile
+from jade_ascent.world import Controls, Kind, Mode, Phase
 
 
-def flat_room(floor_row: int = TERRAIN_ROWS - 1, ledge: tuple[int, range] | None = None,
-              ladder: tuple[int, range] | None = None) -> TerrainMap:
-    grid = [[Terrain.NONE] * COLUMNS for _ in range(TERRAIN_ROWS)]
-    for col in range(COLUMNS):
-        grid[floor_row][col] = Terrain.SURFACE
-    if ledge:
-        row, cols = ledge
-        for col in cols:
-            grid[row][col] = Terrain.SURFACE
-    if ladder:
-        col, rows = ladder
-        for row in rows:
-            grid[row][col] |= Terrain.CLIMB
-    return TerrainMap(tuple(tuple(r) for r in grid))
+def test_collecting_a_rooms_seals_opens_its_gate_group() -> None:
+    g = game(room("a", [".....P...o.....A", FLOOR], unlocks="A"))
+    events = run(g, Controls(right=True), 0.5)
+    assert events.count("seal") == 1 and "gate" in events
+    assert g.state.open_groups == {"A"}
+    assert g.view.kind(15, 20) is Tile.AIR
+    sc = ScoreConfig()
+    assert g.state.score == sc.seal + sc.gate
 
 
-def blank_room(number: int, cells: dict[tuple[int, int], int] | None = None,
-               exits: dict[int, Exit] | None = None, lanterns: tuple[Lantern, ...] = ()) -> Room:
-    cells = cells or {}
-    grid = tuple(tuple(Cell(cells.get((c, r), 0), False) for c in range(COLUMNS)) for r in range(ROOM_ROWS))
-    return Room(number, grid, CharsetId.OUTDOOR, bytes(20), exits or {}, lanterns)
+def test_a_group_waits_for_every_room_that_unlocks_it() -> None:
+    a = room("a", [".....P...o.....A", FLOOR], unlocks="A", right="b")
+    b = room("b", ["........o", FLOOR], unlocks="A", left="a")
+    g = game(a, b)
+    run(g, Controls(right=True), 0.5)
+    assert g.state.open_groups == set()
+    assert g.view.kind(15, 20) is Tile.GATE
 
 
-def two_rooms() -> tuple[Room, ...]:
-    """Room 0 has an exit (char 2) on its right edge, floor level, into room 1."""
-    exit_cells = {(COLUMNS - 1, r): 2 for r in range(ROOM_ROWS)}
-    return (blank_room(0, exit_cells, {2: Exit(1, 16, 196)}), blank_room(1))
+def test_an_open_gate_in_a_shaft_becomes_ladder() -> None:
+    rows = ["..........H"] * 4 + ["..........A"] + ["..........H"] * 3 + [".....P....H..o", FLOOR]
+    g = game(room("a", rows, unlocks="A"))
+    assert g.view.kind(10, 16) is Tile.GATE
+    run(g, Controls(right=True), 1.2)
+    assert g.view.kind(10, 16) is Tile.LADDER
 
 
-def make_game(**player: object) -> Game:
-    cfg = Config()
-    cfg = dataclasses.replace(cfg, player=dataclasses.replace(cfg.player, start=(40, 0), **player),
-                              enemies=dataclasses.replace(cfg.enemies, first_room=99))
-    return Game(cfg, (flat_room(), flat_room()), two_rooms(), seed=1)
+def test_running_off_the_right_edge_enters_the_next_room() -> None:
+    a = room("a", [".....P", FLOOR], right="b")
+    b = room("b", [".", FLOOR], left="a")
+    g = game(a, b)
+    g.state.player.body.x = FIELD_W - 8
+    events = run(g, Controls(right=True), 0.3)
+    assert "room" in events and g.state.room == "b"
+    assert g.state.player.body.x < 30
+    run(g, Controls(left=True), 0.6)
+    assert g.state.room == "a"
 
 
-def run(game: Game, controls: Controls, seconds: float) -> None:
-    for _ in range(round(seconds / STEP)):
-        game.update(controls, STEP)
+def test_an_edge_without_an_exit_is_a_wall() -> None:
+    g = game(room("a", [".P", FLOOR]))
+    run(g, Controls(left=True), 0.5)
+    assert g.state.room == "a" and g.state.player.body.left == 0
 
 
-def test_player_starts_on_the_floor() -> None:
-    game = make_game()
-    assert game.state.player.body.y == (TERRAIN_ROWS - 1) * ROW_H
-    assert game.state.player.body.action is Action.STAND
+def test_climbing_through_the_top_into_the_room_above() -> None:
+    lower = room("a", ["..........H"] * 20 + [".....P....H", "##########H" + "#" * 29], up="b", down="c")
+    upper = room("b", ["....................."] * 15 + ["##########H" + "#" * 29] + ["##########H" + "#" * 29] * 5,
+                 down="a")
+    below = room("c", ["..........H", FLOOR], up="a")
+    g = game(lower, upper, below)
+    b = g.state.player.body
+    while b.x < 81:
+        g.update(Controls(right=True), STEP)
+    events = run(g, Controls(up=True), 6.0)
+    assert "room" in events and g.state.room == "b"
+    assert b.y == 16 * TILE and g.state.player.mode is Mode.STAND
 
 
-def test_running_speed_matches_config() -> None:
-    game = make_game()
-    x0 = game.state.player.body.x
-    run(game, Controls(right=True), 1.0)
-    assert game.state.player.body.x - x0 == pytest.approx(PlayerConfig().run_speed, rel=0.05)
+def test_flame_vents_burn_part_of_the_time_and_hurt() -> None:
+    hz = HazardConfig()
+    g = game(room("a", ["..P", "#########v###" + "#" * 27]))
+    assert g.vent_burning(9) == ((9 % 3) * hz.vent_period / 3 % hz.vent_period < hz.vent_active)
+    burning = sum(g.vent_burning(9) for _ in range(150) if g.update(Controls(), STEP) is None)
+    assert 0 < burning < 150
+    lives = g.state.lives
+    run(g, Controls(right=True), 4.0)
+    assert g.state.lives < lives
 
 
-def test_jump_rises_and_lands_back() -> None:
-    game = make_game()
-    floor = game.state.player.body.y
-    run(game, Controls(up=True), STEP)
-    assert game.state.player.body.action is Action.AIR
-    run(game, Controls(), 0.2)
-    assert game.state.player.body.y < floor
-    run(game, Controls(), 2.0)
-    assert game.state.player.body.y == floor
-    assert game.state.player.body.action is Action.STAND
+def test_blades_slide_between_walls_and_hurt() -> None:
+    g = game(room("a", ["#......b......#.....P", FLOOR]))
+    blade = g.state.blades[0]
+    xs = []
+    for _ in range(400):
+        g.update(Controls(), STEP)
+        xs.append(blade.x)
+    assert min(xs) >= TILE and max(xs) <= 14 * TILE
+    assert max(xs) - min(xs) > 60
+    g = game(room("a", ["....P..b........#", FLOOR]))
+    lives = g.state.lives
+    run(g, Controls(), 4.0)
+    assert g.state.lives == lives - 1
 
 
-def test_long_fall_costs_a_fall() -> None:
-    cfg = Config()
-    game = Game(dataclasses.replace(cfg, player=dataclasses.replace(cfg.player, start=(40, 0))),
-                (flat_room(ledge=(2, range(0, 10))),), (blank_room(0),), seed=1)
-    falls = game.state.falls
-    run(game, Controls(right=True), 1.0)          # walk off the ledge
-    run(game, Controls(), 2.0)
-    assert game.state.falls == falls - 1
+def test_spikes_knock_enemies_down_without_points() -> None:
+    g = game(room("a", ["..P.........^.c", FLOOR]), overrides=("enemies.crow_entry=0",))
+    g.update(Controls(), STEP)
+    crow = g.state.enemies[0]
+    crow.body.x = 12 * TILE + 4
+    g.update(Controls(), STEP)
+    assert crow.mode is Mode.DOWN and g.state.score == 0
 
 
-def test_climbing_moves_up() -> None:
-    cfg = Config()
-    room = flat_room(ladder=(5, range(5, TERRAIN_ROWS - 1)))
-    game = Game(dataclasses.replace(cfg, player=dataclasses.replace(cfg.player, start=(44, 0))), (room,),
-                (blank_room(0),))
-    y0 = game.state.player.body.y
-    run(game, Controls(up=True), 0.5)
-    assert game.state.player.body.action is Action.CLIMB
-    assert game.state.player.body.y < y0
+def test_points_buy_extra_lives() -> None:
+    g = game(room("a", [".....P", FLOOR]))
+    lives = g.state.lives
+    g._add_score(GameConfig().extra_life_every * 2)
+    assert g.state.lives == lives + 2
 
 
-def test_leaving_right_edge_enters_next_room() -> None:
-    game = make_game()
-    game.state.player.body.x = FIELD_W - 3
-    run(game, Controls(right=True), 0.2)
-    assert game.state.room == 1
-    assert game.state.player.body.x < 50          # entry x from the exit table, then running
+def warden_room(*overrides: str):
+    return game(room("a", ["......P....................W", FLOOR]), overrides=overrides)
 
 
-def test_enemies_spawn_attack_and_can_be_knocked_down() -> None:
-    cfg = Config()
-    game = Game(dataclasses.replace(cfg, enemies=dataclasses.replace(cfg.enemies, first_room=0)),
-                (flat_room(),), (blank_room(0),), seed=3)
-    run(game, Controls(), cfg.enemies.yamo_entry + STEP)
-    kinds = {e.kind for e in game.state.enemies}
-    assert kinds == {EnemyKind.NINJA, EnemyKind.YAMO}
-
-    assert game.state.enemies[0].kind is EnemyKind.NINJA        # the Ninja comes first
-    ninja = next(e for e in game.state.enemies if e.kind is EnemyKind.NINJA)
-    p = game.state.player.body
-    ninja.body.x, ninja.body.y, ninja.cooldown = p.x + 10, p.y, 10.0
-    p.facing, p.action = 1, Action.STAND
-    game.state.player.down_timer = 0.0
-    run(game, Controls(fire=True), STEP)
-    assert ninja.body.action is Action.DOWN
-    assert game.state.score == cfg.score.knockdown
+def test_the_warden_throws_high_and_low_discs_in_turn() -> None:
+    g = warden_room("enemies.warden_throw_every=0.5")
+    heights = []
+    for _ in range(400):
+        g.update(Controls(down=True), STEP)
+        heights += [d.high for d in g.state.discs if d.high not in heights[-1:]]
+        if len(heights) >= 3:
+            break
+    assert heights[:3] == [True, False, True]
 
 
-def test_game_over_when_falls_run_out() -> None:
-    game = make_game(lives=1)
-    game._knock_player_down("struck")
-    assert game.state.phase is Phase.GAME_OVER
+def test_a_high_disc_passes_over_a_ducking_mei() -> None:
+    g = warden_room("enemies.warden_throw_every=100")
+    run(g, Controls(), 1.2)
+    warden = g.state.enemies[0]
+    warden.throw_timer = 0.0
+    lives = g.state.lives
+    for _ in range(200):
+        g.update(Controls(down=True), STEP)
+        warden.throw_timer = 100.0
+    assert g.state.lives == lives
 
 
-def test_walking_into_a_lantern_collects_it() -> None:
-    cfg = Config()
-    room = blank_room(0, {(8, 10): 19}, lanterns=(Lantern(8, 10, 30),))
-    game = Game(dataclasses.replace(cfg, player=dataclasses.replace(cfg.player, start=(30, 0)),
-                                    enemies=dataclasses.replace(cfg.enemies, first_room=99)),
-                (flat_room(),), (room,), seed=1)
-    run(game, Controls(right=True), 1.0)
-    assert game.state.score == cfg.score.lantern
-    assert game.state.lanterns_left[0] == 0
-    assert game.char_at(8, 10) == 30
+def test_beating_the_warden_wins_the_game() -> None:
+    g = warden_room()
+    run(g, Controls(), 1.2)
+    warden = g.state.enemies[0]
+    assert warden.kind is Kind.WARDEN
+    g._damage_enemy(warden, warden.hp, 1)
+    assert warden.mode is Mode.DEFEATED
+    events = run(g, Controls(), GameConfig().victory_delay + 0.1)
+    assert "victory" in events and g.state.phase is Phase.VICTORY
 
 
-def test_hazard_knocks_the_player_down() -> None:
-    cfg = Config()
-    room = blank_room(0, {(8, 10): 64})
-    game = Game(dataclasses.replace(cfg, player=dataclasses.replace(cfg.player, start=(30, 0)),
-                                    enemies=dataclasses.replace(cfg.enemies, first_room=99)),
-                (flat_room(),), (room,), seed=1)
-    falls = game.state.falls
-    run(game, Controls(right=True), 1.0)
-    assert game.state.falls == falls - 1
-
-
-def test_edge_without_exit_is_a_wall() -> None:
-    game = make_game()
-    game.state.player.body.x = 2
-    run(game, Controls(left=True), 0.5)
-    assert game.state.room == 0
-    assert game.state.player.body.x == 0
+def test_the_map_remembers_rooms_visited() -> None:
+    a = room("a", [".....P", FLOOR], right="b")
+    b = room("b", [".", FLOOR], left="a")
+    g = game(a, b)
+    assert g.state.visited == {"a"}
+    g.state.player.body.x = FIELD_W - 8
+    run(g, Controls(right=True), 0.3)
+    assert g.state.visited == {"a", "b"}

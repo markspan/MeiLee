@@ -1,8 +1,6 @@
-"""An original 5x7 font for status lines and menus.
+"""The game's own 5x7 pixel font for the status line and menus.
 
-The original game copies its text font from the C64 character ROM, which is
-not on the tape (and is Commodore's, not part of the game), so the port uses
-this font of its own. Each glyph is seven rows of five pixels; ``#`` is ink.
+Each glyph is seven rows of five pixels; ``#`` is ink.
 """
 
 from __future__ import annotations
@@ -56,6 +54,11 @@ _GLYPHS: dict[str, str] = {
     "*": "..... #.#.# .###. ##### .###. #.#.# .....",
     "#": ".#.#. ##### .#.#. .#.#. .#.#. ##### .#.#.",
     "/": "....# ...#. ...#. ..#.. .#... .#... #....",
+    "'": "..#.. ..#.. .#... ..... ..... ..... .....",
+    "+": "..... ..#.. ..#.. ##### ..#.. ..#.. .....",
+    "(": "...#. ..#.. .#... .#... .#... ..#.. ...#.",
+    ")": ".#... ..#.. ...#. ...#. ...#. ..#.. .#...",
+    "=": "..... ..... ##### ..... ##### ..... .....",
 }
 
 

@@ -5,7 +5,7 @@ __pycache__/
 *.egg-info/
 build/
 dist/
-# Never commit anything from the original game
+# Never commit other games' data files (a tape image may sit in this folder)
 *.tap
 *.TAP
 *.prg

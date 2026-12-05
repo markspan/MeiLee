@@ -1,0 +1,274 @@
+"""Every tunable value, typed and documented.
+
+The configuration is a tree of frozen dataclasses (:class:`Config` is the
+root). Each field is declared with :func:`param`, which records what the value
+does and its unit. Values are layered: defaults, then a TOML file, then
+``section.key=value`` overrides::
+
+    cfg = load_config(Path("my.toml"), overrides=["player.run_speed=90"])
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import tomllib
+import typing
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+def param(default: Any, doc: str, unit: str = "") -> Any:
+    """Declare a field with its documentation (see the module docstring)."""
+    if isinstance(default, (list, dict)):
+        raise TypeError("use tuples for sequence defaults")
+    return field(default=default, metadata={"doc": doc, "unit": unit})
+
+
+def section(cls: type) -> Any:
+    return field(default_factory=cls, metadata={"doc": (cls.__doc__ or "").splitlines()[0]})
+
+
+class ConfigError(ValueError):
+    """Unknown key, wrong type or impossible value; the message names the setting."""
+
+
+@dataclass(frozen=True, slots=True)
+class TimingConfig:
+    """Update rates."""
+
+    logic_hz: int = param(50, "Game logic updates per second.", "Hz")
+    game_speed: float = param(1.0, "Multiplies the speed of everything.", "x")
+    max_frame_time: float = param(0.25, "Longer stalls are skipped, not caught up.", "s")
+
+
+@dataclass(frozen=True, slots=True)
+class ScreenConfig:
+    """Picture and window."""
+
+    detail: int = param(4, "Pixels per world unit: the picture is 320 x 200 units (4 gives 1280 x 800).", "px")
+    scale: float = param(0.0, "Window size relative to the picture; 0 fits the window to the screen.", "x")
+    border: int = param(4, "Border around the picture.", "units")
+    window_title: str = param("Jade Ascent", "Window title.")
+    playfield_top: int = param(24, "Pixel row where the room starts, below the status line.", "px")
+
+
+@dataclass(frozen=True, slots=True)
+class GameConfig:
+    """The run as a whole."""
+
+    start_room: str = param("", "Room to start in (empty: the room holding the start marker).")
+    lives: int = param(4, "Lives at the start.", "lives")
+    extra_life_every: int = param(5000, "Points between extra lives.", "points")
+    game_over_time: float = param(3.0, "How long GAME OVER shows before the title returns.", "s")
+    victory_delay: float = param(2.0, "Pause between the Warden's defeat and the ending.", "s")
+
+
+@dataclass(frozen=True, slots=True)
+class PlayerConfig:
+    """Mei's movement."""
+
+    width: int = param(10, "Collision box width.", "px")
+    climb_width: int = param(6, "Collision box width on a ladder (slim enough for one-tile shafts).", "px")
+    height: int = param(30, "Collision box height when standing.", "px")
+    duck_height: int = param(18, "Collision box height when ducking.", "px")
+    run_speed: float = param(84.0, "Running speed.", "px/s")
+    air_speed: float = param(84.0, "Horizontal speed when steering in the air.", "px/s")
+    jump_speed: float = param(190.0, "Upward speed at take-off.", "px/s")
+    gravity: float = param(720.0, "Downward acceleration.", "px/s^2")
+    max_fall: float = param(300.0, "Terminal falling speed.", "px/s")
+    climb_speed: float = param(48.0, "Climbing speed on ladders and vines.", "px/s")
+    hurt_fall: float = param(96.0, "Falls longer than this cost a life.", "px")
+    step_off_snap: float = param(3.0, "How close to a floor level Mei can step off a ladder.", "px")
+
+
+@dataclass(frozen=True, slots=True)
+class CombatConfig:
+    """Punches, flying kicks and being hit."""
+
+    punch_time: float = param(0.25, "Length of a punch (Mei cannot move meanwhile).", "s")
+    punch_reach: int = param(14, "Reach of a punch beyond the body.", "px")
+    punch_damage: int = param(1, "Damage of a punch.", "hits")
+    kick_speed: float = param(150.0, "Forward speed of a flying kick.", "px/s")
+    kick_lift: float = param(110.0, "Upward speed at the start of a flying kick.", "px/s")
+    kick_reach: int = param(16, "Reach of a kick beyond the body.", "px")
+    kick_damage: int = param(2, "Damage of a kick.", "hits")
+    kick_recover: float = param(0.15, "Pause after landing from a kick.", "s")
+    down_time: float = param(1.2, "Time Mei lies down after a hit.", "s")
+    invulnerable_time: float = param(1.6, "Grace time after getting up.", "s")
+    knockback: float = param(60.0, "Sideways speed of a knock-down.", "px/s")
+
+
+@dataclass(frozen=True, slots=True)
+class EnemyConfig:
+    """Crows, Golems and the Warden."""
+
+    crow_speed: float = param(66.0, "Crow running speed.", "px/s")
+    crow_climb: float = param(40.0, "Crow climbing speed.", "px/s")
+    crow_hp: int = param(2, "Damage that knocks a Crow down.", "hits")
+    crow_entry: float = param(3.0, "Time after entering a room before a Crow appears.", "s")
+    crow_windup: float = param(0.3, "Crow's staff wind-up before the strike lands.", "s")
+    crow_reach: int = param(18, "Reach of the Crow's staff beyond its body.", "px")
+    crow_cooldown: float = param(1.1, "Time between a Crow's strikes.", "s")
+    golem_speed: float = param(40.0, "Golem walking speed.", "px/s")
+    golem_hp: int = param(4, "Damage that knocks a Golem down.", "hits")
+    golem_entry: float = param(7.0, "Time after entering a room before a Golem appears.", "s")
+    golem_windup: float = param(0.45, "Golem's wind-up before its punch lands.", "s")
+    golem_reach: int = param(18, "Reach of a Golem's punch beyond its body.", "px")
+    golem_cooldown: float = param(1.5, "Time between a Golem's punches.", "s")
+    down_time: float = param(3.0, "Time a knocked-down Crow or Golem stays down.", "s")
+    stagger_time: float = param(0.25, "Time an enemy reels after a hit that does not floor it.", "s")
+    warden_hp: int = param(12, "Damage that defeats the Warden.", "hits")
+    warden_speed: float = param(30.0, "Warden walking speed.", "px/s")
+    warden_keep_away: int = param(48, "Distance the Warden likes to keep while throwing.", "px")
+    warden_throw_every: float = param(2.0, "Time between the Warden's discs.", "s")
+    warden_windup: float = param(0.5, "Warden's wind-up before a melee blow lands.", "s")
+    warden_reach: int = param(20, "Reach of the Warden's blow beyond its body.", "px")
+    warden_cooldown: float = param(1.6, "Time between the Warden's blows.", "s")
+    disc_speed: float = param(110.0, "Speed of the Warden's discs.", "px/s")
+
+
+@dataclass(frozen=True, slots=True)
+class HazardConfig:
+    """Spikes, flame vents and blades."""
+
+    vent_period: float = param(3.0, "One flame vent cycle.", "s")
+    vent_active: float = param(1.2, "Part of the cycle the flame burns.", "s")
+    vent_height: int = param(3, "Height of a flame.", "tiles")
+    blade_speed: float = param(50.0, "Speed of the sliding blades.", "px/s")
+
+
+@dataclass(frozen=True, slots=True)
+class ScoreConfig:
+    """Points."""
+
+    seal: int = param(100, "Points per jade seal.", "points")
+    hit: int = param(25, "Points per blow that lands without knocking down.", "points")
+    crow_down: int = param(250, "Points for knocking a Crow down.", "points")
+    golem_down: int = param(500, "Points for knocking a Golem down.", "points")
+    warden_down: int = param(5000, "Points for defeating the Warden.", "points")
+    gate: int = param(500, "Points when a set of gates opens.", "points")
+
+
+@dataclass(frozen=True, slots=True)
+class AudioConfig:
+    """Sound effects and jingles."""
+
+    enabled: bool = param(True, "Play sound.")
+    volume: float = param(0.4, "Master volume.", "0-1")
+    sample_rate: int = param(22050, "Mixer sample rate.", "Hz")
+
+
+@dataclass(frozen=True, slots=True)
+class ControlsConfig:
+    """Key bindings (pygame key names)."""
+
+    left: tuple[str, ...] = param(("left", "a"), "Run left.")
+    right: tuple[str, ...] = param(("right", "d"), "Run right.")
+    up: tuple[str, ...] = param(("up", "w"), "Jump / climb up.")
+    down: tuple[str, ...] = param(("down", "s"), "Duck / climb down.")
+    fire: tuple[str, ...] = param(("left ctrl", "space"), "Punch (standing) or flying kick (moving).")
+    pause: tuple[str, ...] = param(("p",), "Pause (shows the map).")
+    map: tuple[str, ...] = param(("m", "tab"), "Hold to see the map of the monastery.")
+    quit: tuple[str, ...] = param(("escape",), "Back to the title / quit.")
+
+
+@dataclass(frozen=True, slots=True)
+class Config:
+    """Root of the configuration."""
+
+    timing: TimingConfig = section(TimingConfig)
+    screen: ScreenConfig = section(ScreenConfig)
+    game: GameConfig = section(GameConfig)
+    player: PlayerConfig = section(PlayerConfig)
+    combat: CombatConfig = section(CombatConfig)
+    enemies: EnemyConfig = section(EnemyConfig)
+    hazards: HazardConfig = section(HazardConfig)
+    score: ScoreConfig = section(ScoreConfig)
+    audio: AudioConfig = section(AudioConfig)
+    controls: ControlsConfig = section(ControlsConfig)
+
+
+# ------------------------------------------------------------------ layering
+def _coerce(value: Any, annotation: Any, name: str) -> Any:
+    origin = typing.get_origin(annotation)
+    if origin is tuple:
+        if not isinstance(value, (list, tuple)):
+            raise ConfigError(f"{name}: expected a list")
+        item = typing.get_args(annotation)[0]
+        return tuple(_coerce(v, item, name) for v in value)
+    if annotation is float and isinstance(value, int) and not isinstance(value, bool):
+        return float(value)
+    if annotation in (int, float, str, bool) and type(value) is not annotation:
+        raise ConfigError(f"{name}: expected {annotation.__name__}, got {value!r}")
+    return value
+
+
+def _apply(cfg: Any, values: dict[str, Any], prefix: str = "") -> Any:
+    hints = typing.get_type_hints(type(cfg))
+    names = {f.name for f in dataclasses.fields(cfg)}
+    changes = {}
+    for key, value in values.items():
+        name = f"{prefix}{key}"
+        if key not in names:
+            raise ConfigError(f"unknown setting {name!r}")
+        current = getattr(cfg, key)
+        if dataclasses.is_dataclass(current):
+            if not isinstance(value, dict):
+                raise ConfigError(f"{name}: expected a table")
+            changes[key] = _apply(current, value, f"{name}.")
+        else:
+            changes[key] = _coerce(value, hints[key], name)
+    return dataclasses.replace(cfg, **changes)
+
+
+def _parse_override(text: str) -> dict[str, Any]:
+    key, sep, raw = text.partition("=")
+    if not sep:
+        raise ConfigError(f"override {text!r} must look like section.key=value")
+    value = tomllib.loads(f"v = {raw}")["v"] if raw.strip() else ""
+    tree: dict[str, Any] = {}
+    node = tree
+    *parents, leaf = key.strip().split(".")
+    for part in parents:
+        node = node.setdefault(part, {})
+    node[leaf] = value
+    return tree
+
+
+def load_config(path: Path | None = None, overrides: typing.Iterable[str] = ()) -> Config:
+    """Defaults, then ``path`` (TOML), then ``overrides``."""
+    cfg = Config()
+    if path is not None:
+        cfg = _apply(cfg, tomllib.loads(Path(path).read_text(encoding="utf-8")))
+    for text in overrides:
+        try:
+            cfg = _apply(cfg, _parse_override(text))
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigError(f"override {text!r}: {exc}") from exc
+    return cfg
+
+
+def to_toml(cfg: Config | None = None) -> str:
+    """A complete, commented TOML file of ``cfg`` (defaults if omitted)."""
+    cfg = cfg or Config()
+    lines = ["# Jade Ascent configuration. Delete what you don't change.", ""]
+    for sec in dataclasses.fields(cfg):
+        lines += [f"[{sec.name}]  # {sec.metadata['doc']}"]
+        sub = getattr(cfg, sec.name)
+        for f in dataclasses.fields(sub):
+            meta = f.metadata
+            lines.append(f"# {meta['doc']}" + (f" [{meta['unit']}]" if meta["unit"] else ""))
+            lines.append(f"{f.name} = {_toml_value(getattr(sub, f.name))}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def _toml_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    if isinstance(value, tuple):
+        return "[" + ", ".join(_toml_value(v) for v in value) + "]"
+    return repr(value)

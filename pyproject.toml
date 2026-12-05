@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "brucelee"
-version = "0.1.0"
-description = "Bruce Lee (Datasoft, 1984, C64) as a native Python/pygame game; data read from your own tape"
+name = "jade-ascent"
+version = "0.2.0"
+description = "Jade Ascent: a martial-arts platformer in Python and pygame"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "GPL-2.0-or-later" }
@@ -14,16 +14,18 @@ dependencies = ["numpy>=1.26", "pygame-ce>=2.4"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
-re = ["py65>=1.1"]          # tools/re: run the original for verification
 
 [project.scripts]
-brucelee = "brucelee.__main__:main"
+jade-ascent = "jade_ascent.__main__:main"
 
 [tool.setuptools]
-packages = ["brucelee"]
+packages = ["jade_ascent"]
+
+[tool.setuptools.package-data]
+jade_ascent = ["data/*.txt"]
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint]
