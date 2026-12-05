@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from helpers import FLOOR, STEP, game, room, run
 
-from jade_ascent.config import GameConfig, HazardConfig, ScoreConfig
-from jade_ascent.level import FIELD_W, TILE, Tile
-from jade_ascent.world import Controls, Kind, Mode, Phase
+from MeiLee.config import GameConfig, HazardConfig, ScoreConfig
+from MeiLee.level import FIELD_W, TILE, Tile
+from MeiLee.world import Controls, Kind, Mode, Phase
 
 
 def test_collecting_a_rooms_seals_opens_its_gate_group() -> None:

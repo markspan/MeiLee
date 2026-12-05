@@ -1,6 +1,6 @@
 """The characters, rendered as lit pixel art from rigged skeletons.
 
-* **Mei**, the hero: a crimson jacket with gold trim, navy trousers, wrapped
+* **Mei Lee**, the hero: a crimson jacket with gold trim, navy trousers, wrapped
   forearms, a gold sash, and a high bun with a ribbon and a long ponytail.
 * **The Crow**: lean and quick, in a violet hooded cloak with a long beaked
   bone mask, feathered shoulders and a staff.
@@ -11,8 +11,8 @@
 
 A :class:`Character` holds a figure's proportions, materials, its drawing
 function (shapes placed on the rig's joints, back to front) and its moves:
-named loops of :class:`~jade_ascent.poses.Rig`. :class:`FigureDrawer`
-renders sprites through :mod:`jade_ascent.raster` and caches them; facing
+named loops of :class:`~MeiLee.poses.Rig`. :class:`FigureDrawer`
+renders sprites through :mod:`MeiLee.raster` and caches them; facing
 left is a mirror image.
 """
 
@@ -90,7 +90,7 @@ def flap(j: Joints, i: int, reach: float, follow: float = 0.5) -> tuple[Point, P
     return bottom, (hang[1], -hang[0]), hang
 
 
-# -------------------------------------------------------------------- Mei
+# -------------------------------------------------------------------- Mei Lee
 MEI_MATERIALS = {
     "skin": Material(((96, 46, 42), (180, 106, 84), (236, 170, 132), (255, 216, 184))),
     "hair": Material(((8, 8, 18), (24, 24, 44), (48, 50, 84), (92, 104, 152))),

@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "jade-ascent"
+name = "meilee"
 version = "0.2.0"
-description = "Jade Ascent: a martial-arts platformer in Python and pygame"
+description = "The Adventures of Mei Lee: a martial-arts platformer in Python and pygame"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "GPL-2.0-or-later" }
@@ -16,13 +16,13 @@ dependencies = ["numpy>=1.26", "pygame-ce>=2.4"]
 dev = ["pytest>=8", "ruff>=0.5"]
 
 [project.scripts]
-jade-ascent = "jade_ascent.__main__:main"
+meilee = "MeiLee.__main__:main"
 
 [tool.setuptools]
-packages = ["jade_ascent"]
+packages = ["MeiLee"]
 
 [tool.setuptools.package-data]
-jade_ascent = ["data/*.txt"]
+MeiLee = ["data/*.txt"]
 
 [tool.ruff]
 line-length = 120

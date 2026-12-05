@@ -1,4 +1,4 @@
-"""Which pose and frame a figure shows, from its state in :mod:`jade_ascent.world`.
+"""Which pose and frame a figure shows, from its state in :mod:`MeiLee.world`.
 
 Pure functions of the rules' state, so they are testable without pygame.
 Each figure's ``anim`` clock restarts when it starts a new move, so a
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from .world import Enemy, Kind, Mode, Player
 
 RUN_FRAMES = 8
-RUN_CYCLE = 0.5                     # s for Mei's full running stride
+RUN_CYCLE = 0.5                     # s for Mei Lee's full running stride
 ENEMY_CYCLE = {Kind.CROW: 0.55, Kind.GOLEM: 1.0, Kind.WARDEN: 1.1}
 CLIMB_FRAMES = 4
 CLIMB_FRAME_TIME = 0.13             # s per climbing frame
@@ -23,7 +23,7 @@ RISE_SPEED = 70.0                   # px/s: faster upward is "jump", downward is
 KICK_CHAMBER = 0.05                 # s the knee is drawn up before the kick shoots out
 KICK_EXTEND = 0.3                   # s the leg stays out
 HURT_TIME = 0.18                    # s of being thrown back before lying down
-GETUP_TIME = 0.35                   # s left on the down timer when Mei rises to a knee
+GETUP_TIME = 0.35                   # s left on the down timer when Mei Lee rises to a knee
 THROW_COCK = 0.12                   # s the Warden draws back before letting go
 BLINK_RATE = 12                     # blinks per second while invulnerable
 FLASH_TIME = 0.07                   # s a struck figure flashes white
@@ -74,7 +74,7 @@ def player_pose(player: Player, time: float = 0.0) -> Pose:
 
 
 def player_visible(player: Player, time: float) -> bool:
-    """False on the off beats of the blinking after Mei gets up."""
+    """False on the off beats of the blinking after Mei Lee gets up."""
     return player.invulnerable <= 0 or int(time * BLINK_RATE) % 2 == 0
 
 

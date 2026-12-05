@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from jade_ascent.config import load_config
-from jade_ascent.level import COLUMNS, ROWS, Room, parse_rooms
-from jade_ascent.world import Controls, Game
+from MeiLee.config import load_config
+from MeiLee.level import COLUMNS, ROWS, Room, parse_rooms
+from MeiLee.world import Controls, Game
 
 STEP = 1 / 50
 FLOOR = "#" * COLUMNS

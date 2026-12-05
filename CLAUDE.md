@@ -1,4 +1,4 @@
-# Jade Ascent: context for Claude
+# The Adventures of Mei Lee: context for Claude
 
 An original martial-arts platformer in Python/pygame-ce. Owner: Mark
 (GitHub `markspan`). The repository began as a port of a 1984 commercial
@@ -10,14 +10,18 @@ existing games (names, characters, art, music, levels, look).
 
 * State-of-the-art Python: typed, data classes, plain rules, tested.
 * All content is original and made by code or our own data files: rooms in
-  `jade_ascent/data/rooms.txt`, figures in `figures.py`, tiles and
-  backdrops in `render.py`, sounds in `audio.py`.
+  `MeiLee/data/rooms.txt` (edit by hand or with `python -m MeiLee --edit`),
+  the backstory in `MeiLee/data/story.txt`, figures in `figures.py`,
+  scenery in `scenery.py`, the scroll script's letters in `script.py`,
+  sounds in `audio.py`. No downloaded fonts, images or sounds.
+* The package is `MeiLee` (as the owner asked, not PEP 8 lowercase); the
+  game is "The Adventures of Mei Lee", the hero "Mei Lee" in prose.
 * Every tunable value goes in `config.py` with doc and unit.
 * Rules stay free of pygame (`world.py`, `physics.py`, `level.py`,
   `animation.py`), so they are tested headless.
 * No em-dashes in prose or messages.
 * `ruff check .` and `pytest` before committing. After editing rooms,
-  `python -m jade_ascent.levelcheck` must still say "finishable".
+  `python -m MeiLee.levelcheck` must still say "finishable".
 
 ## How the rules fit together
 
@@ -26,7 +30,7 @@ existing games (names, characters, art, music, levels, look).
   `screen.detail` (default 4) is pixels per unit, applied only when drawing
   (`render.py`, `scenery.py`, `raster.Canvas(detail=...)`).
 * The world is 40 rooms on an 8 x 6 grid (`level.layout`). When adding or
-  changing rooms: `level.validate` and `python -m jade_ascent.levelcheck`
+  changing rooms: `level.validate` and `python -m MeiLee.levelcheck`
   must pass, and the random-play soak in `tests/test_rooms.py` catches
   spawn points and seals placed where figures cannot stand.
 * `physics.move` handles gravity, walls and one-way platforms; ladders are
@@ -44,6 +48,9 @@ existing games (names, characters, art, music, levels, look).
 * Fire is edge-triggered: standing = punch, moving or airborne = flying
   kick. Jump needs a fresh press of up; holding up climbs.
 * A gate group opens when every room listing it in `unlocks` has no seals.
+* The level editor works on `Draft` copies and writes the file with
+  `level.format_rooms`, which round-trips the room file exactly; keep it
+  that way when changing the format.
 
 ## Ideas for next steps
 

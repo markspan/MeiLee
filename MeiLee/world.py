@@ -1,12 +1,12 @@
-"""Game rules: Mei, the enemies, hazards, seals, gates and rooms.
+"""Game rules: Mei Lee, the enemies, hazards, seals, gates and rooms.
 
 Pure Python with no pygame, so every rule can be tested headless. Call
 :meth:`Game.update` once per logic tick with that tick's :class:`Controls`.
 
-Mei runs, jumps (steerable in the air), climbs ladders and vines, ducks,
+Mei Lee runs, jumps (steerable in the air), climbs ladders and vines, ducks,
 punches when standing and does a flying kick when fire is pressed while
 moving or in the air. Jade seals open gates: a gate group opens once every
-room that unlocks it has given up all its seals. Crows climb after Mei and
+room that unlocks it has given up all its seals. Crows climb after Mei Lee and
 swing high (duck under them); Golems stay on their floor and punch low; the
 Warden on the summit throws discs, high and low in turn.
 """
@@ -82,7 +82,7 @@ class Phase(Enum):
 SIZES = {Kind.CROW: (5.0, 30.0), Kind.GOLEM: (7.0, 32.0), Kind.WARDEN: (7.0, 40.0)}
 MARKER_KIND = {Marker.CROW: Kind.CROW, Marker.GOLEM: Kind.GOLEM, Marker.WARDEN: Kind.WARDEN}
 STRIKE_SHOW_TIME = 0.15        # how long an enemy holds its strike pose (s)
-WARDEN_ENTRY = 1.0             # the Warden steps out this long after Mei arrives (s)
+WARDEN_ENTRY = 1.0             # the Warden steps out this long after Mei Lee arrives (s)
 SAME_LEVEL = 6.0               # feet closer than this count as the same floor (px)
 SPIKE_INSET = 3                # spikes hurt only in the lower part of their tile (px)
 DISC_HALF = (3.0, 2.0)         # half width and half height of a disc (px)
@@ -198,7 +198,7 @@ class GameState:
     pending: list[tuple[Kind, int, int, float]] = field(default_factory=list)
     collected: dict[str, set[tuple[int, int]]] = field(default_factory=dict)
     open_groups: set[str] = field(default_factory=set)
-    visited: set[str] = field(default_factory=set)       # rooms Mei has been in, for the map
+    visited: set[str] = field(default_factory=set)       # rooms Mei Lee has been in, for the map
     warden_defeated: bool = False
     victory_timer: float = 0.0
     events: list[str] = field(default_factory=list)      # for sound and tests
@@ -207,16 +207,20 @@ class GameState:
 class Game:
     """Owns the rules for one run."""
 
-    def __init__(self, cfg: Config, rooms: dict[str, Room]):
+    def __init__(self, cfg: Config, rooms: dict[str, Room], start: tuple[str, int, int] | None = None):
+        """``start`` (room, column, row) overrides where Mei Lee begins (the level editor's play-test)."""
         self.cfg, self.rooms = cfg, rooms
         self.seals = {key: frozenset(room.positions(Tile.SEAL)) for key, room in rooms.items()}
         self.vents = {key: tuple(room.positions(Tile.VENT)) for key, room in rooms.items()}
         self.gates = {key: room.gates() for key, room in rooms.items()}
-        key, col, row = start_room(rooms)
-        if cfg.game.start_room:
+        if start is not None:
+            key, col, row = start
+        elif cfg.game.start_room:
             if cfg.game.start_room not in rooms:
                 raise ValueError(f"unknown start room {cfg.game.start_room!r}")
             key, col, row = cfg.game.start_room, *self._entry_point(rooms[cfg.game.start_room])
+        else:
+            key, col, row = start_room(rooms)
         p = cfg.player
         body = Body(ladder_x(col), float((row + 1) * TILE), p.width / 2, float(p.height), grounded=True)
         body.apex = body.y
@@ -287,7 +291,7 @@ class Game:
                 s.phase, s.phase_timer = Phase.VICTORY, 0.0
                 s.events.append("victory")
 
-    # ------------------------------------------------------------------ Mei
+    # ------------------------------------------------------------------ Mei Lee
     def _physics(self, body: Body, dt: float, view: RoomView | None = None):
         p = self.cfg.player
         return move(body, view or self.view, dt, p.gravity, p.max_fall)
@@ -657,7 +661,7 @@ class Game:
         return {Kind.CROW: e.crow_reach, Kind.GOLEM: e.golem_reach, Kind.WARDEN: e.warden_reach}[kind]
 
     def _try_windup(self, enemy: Enemy) -> bool:
-        """Start a blow when Mei is in reach on the same floor."""
+        """Start a blow when Mei Lee is in reach on the same floor."""
         b, pb = enemy.body, self.state.player.body
         dx = pb.x - b.x
         if abs(pb.y - b.y) > SAME_LEVEL or enemy.cooldown > 0 or not self.player_vulnerable():
@@ -672,7 +676,7 @@ class Game:
         return True
 
     def _fighter_think(self, enemy: Enemy) -> None:
-        """Crows and Golems: close in on Mei; Crows take ladders to reach her."""
+        """Crows and Golems: close in on Mei Lee; Crows take ladders to reach her."""
         b, pb, e = enemy.body, self.state.player.body, self.cfg.enemies
         speed = e.crow_speed if enemy.kind is Kind.CROW else e.golem_speed
         dx = pb.x - b.x
@@ -710,7 +714,7 @@ class Game:
         return top, bottom
 
     def _choose_ladder(self, enemy: Enemy) -> tuple[int, int] | None:
-        """The nearest ladder on this floor that leads toward Mei, and the climb direction."""
+        """The nearest ladder on this floor that leads toward Mei Lee, and the climb direction."""
         b, view = enemy.body, self.enemy_view
         direction = -1 if self.state.player.body.y < b.y else 1
         feet = round(b.y / TILE)

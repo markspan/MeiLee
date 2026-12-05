@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from importlib import resources
+from pathlib import Path
 
 COLUMNS, ROWS = 40, 22
 TILE = 8
@@ -103,13 +104,11 @@ def parse_rooms(text: str) -> dict[str, Room]:
             return
         if len(current["rows"]) != ROWS:
             raise LevelError(f"line {lineno}: room {current['key']!r} has {len(current['rows'])} rows")
-        markers = tuple((Marker(ch), c, r) for r, line in enumerate(current["rows"])
-                        for c, ch in enumerate(line) if ch in MARKER_CHARS)
-        rooms[current["key"]] = Room(current["key"], current["settings"].pop("name", current["key"]),
-                                     current["settings"].pop("theme", "outdoor"), tuple(current["rows"]),
-                                     {s: current["settings"].pop(s) for s in SIDES if s in current["settings"]},
-                                     frozenset(current["settings"].pop("unlocks", "").replace(",", " ").split()),
-                                     markers)
+        settings = current["settings"]
+        rooms[current["key"]] = make_room(current["key"], settings.pop("name", current["key"]),
+                                          settings.pop("theme", "outdoor"), current["rows"],
+                                          {s: settings.pop(s) for s in SIDES if s in settings},
+                                          settings.pop("unlocks", "").replace(",", " ").split())
         if current["settings"]:
             raise LevelError(f"room {current['key']!r}: unknown settings {sorted(current['settings'])}")
 
@@ -145,9 +144,48 @@ def parse_rooms(text: str) -> dict[str, Room]:
     return rooms
 
 
-def load_rooms() -> dict[str, Room]:
-    """The game's rooms, from the package data."""
-    return parse_rooms(resources.files("jade_ascent").joinpath("data/rooms.txt").read_text(encoding="utf-8"))
+def make_room(key: str, name: str, theme: str, rows, exits: dict[str, str], unlocks) -> Room:
+    """A room from its parts; markers are found in the map rows."""
+    lines = tuple("".join(row) for row in rows)
+    markers = tuple((Marker(ch), c, r) for r, line in enumerate(lines) for c, ch in enumerate(line)
+                    if ch in MARKER_CHARS)
+    return Room(key, name, theme, lines, dict(exits), frozenset(unlocks), markers)
+
+
+def format_room(room: Room) -> str:
+    """One room in the room file's format."""
+    lines = [f"[{room.key}]", f"name = {room.name}", f"theme = {room.theme}"]
+    lines += [f"{side} = {room.exits[side]}" for side in SIDES if side in room.exits]
+    if room.unlocks:
+        lines.append(f"unlocks = {' '.join(sorted(room.unlocks))}")
+    return "\n".join(lines + [f"|{row}|" for row in room.rows])
+
+
+def file_header(text: str) -> str:
+    """The comment block at the top of a room file."""
+    header = []
+    for line in text.splitlines():
+        if line.startswith(";") or not line.strip():
+            header.append(line)
+        else:
+            break
+    return "\n".join(header).rstrip() + "\n"
+
+
+def format_rooms(rooms: dict[str, Room], header: str = "") -> str:
+    """A whole room file: the header comment, then every room."""
+    body = "\n\n".join(format_room(r) for r in rooms.values())
+    return (header.rstrip() + "\n\n" if header.strip() else "") + body + "\n"
+
+
+def rooms_file() -> Path:
+    """Where the game's rooms are kept (the level editor saves here)."""
+    return Path(str(resources.files(__package__).joinpath("data/rooms.txt")))
+
+
+def load_rooms(path: Path | None = None) -> dict[str, Room]:
+    """The game's rooms, from the package data (or another room file)."""
+    return parse_rooms((path or rooms_file()).read_text(encoding="utf-8"))
 
 
 def start_room(rooms: dict[str, Room]) -> tuple[str, int, int]:

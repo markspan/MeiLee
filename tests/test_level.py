@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 from helpers import FLOOR, room, rooms
 
-from jade_ascent.level import COLUMNS, ROWS, LevelError, Marker, Tile, load_rooms, parse_rooms, validate
-from jade_ascent.levelcheck import check
+from MeiLee.level import COLUMNS, ROWS, LevelError, Marker, Tile, load_rooms, parse_rooms, validate
+from MeiLee.levelcheck import check
 
 
 def test_the_game_rooms_are_valid() -> None:
@@ -74,7 +74,7 @@ def test_check_notices_a_seal_nobody_can_reach() -> None:
 
 
 def test_every_room_has_its_own_place_on_the_map() -> None:
-    from jade_ascent.level import STEP, layout
+    from MeiLee.level import STEP, layout
     game_rooms = load_rooms()
     places = layout(game_rooms)
     assert set(places) == set(game_rooms)
@@ -87,3 +87,12 @@ def test_every_room_has_its_own_place_on_the_map() -> None:
 def test_validator_finds_a_crowded_spawn_point() -> None:
     cramped = room("a", [".....P..#c", FLOOR])
     assert any("no room to stand" in p for p in validate(rooms(cramped)))
+
+
+def test_room_file_round_trip() -> None:
+    from MeiLee.level import file_header, format_rooms, rooms_file
+    text = rooms_file().read_text(encoding="utf-8")
+    game_rooms = load_rooms()
+    again = parse_rooms(format_rooms(game_rooms, file_header(text)))
+    assert again == game_rooms
+    assert format_rooms(again, file_header(text)) == format_rooms(game_rooms, file_header(text))

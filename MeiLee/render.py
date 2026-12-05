@@ -2,7 +2,7 @@
 
 The world is measured in units: the whole picture is 320 x 200 units and a
 tile is 8. ``detail`` is pixels per unit, so detail 4 gives a 1280 x 800
-picture. The still parts of a room come from :mod:`jade_ascent.scenery` and
+picture. The still parts of a room come from :mod:`MeiLee.scenery` and
 are kept for the last few rooms seen; seals, gates, flames, blades, discs and
 figures are drawn every frame on top.
 """
@@ -19,6 +19,7 @@ from .animation import Pose, enemy_flash, enemy_pose, player_flash, player_pose,
 from .figures import FigureDrawer
 from .level import FIELD_H, FIELD_W, TILE, Room, Tile, layout
 from .scenery import PALETTES, BladeArt, TileArt, backdrop, draw_flame, draw_seal, mix, render_static, shade
+from .scroll import Scroll
 from .world import Game, Kind, Phase
 
 SCREEN_W, SCREEN_H = 320, 200          # units
@@ -84,6 +85,7 @@ class Renderer:
         self._shadows: dict[int, pygame.Surface] = {}
         self._backdrops: dict[str, pygame.Surface] = {}
         self._places: dict[str, tuple[int, int]] | None = None
+        self._scroll: Scroll | None = None
 
     # ------------------------------------------------------------ helpers
     def u(self, value: float) -> int:
@@ -93,6 +95,11 @@ class Renderer:
     def px(self, size: float) -> int:
         """Pixel size of a text 'pixel' for a text size in units (1 = the old 5x7 look)."""
         return max(1, round(size * self.d))
+
+    def forget_rooms(self) -> None:
+        """Drop the kept room pictures (after the rooms were edited)."""
+        self._static.clear()
+        self._places = None
 
     def warm(self, budget: float) -> bool:
         """Prepare figure sprites for up to ``budget`` seconds; True once all are ready."""
@@ -284,16 +291,18 @@ class Renderer:
         return self._backdrops[key]
 
     def draw_title(self, frame: pygame.Surface, time: float, high_score: int) -> None:
+        """The title, the backstory unrolling on a hanging scroll, and Mei Lee facing her foes."""
         d = self.d
         frame.blit(self._backdrop("night", 7), (0, 0))
         w, h = frame.get_size()
-        pygame.draw.polygon(frame, (22, 20, 44), [(0, h), (self.u(90), self.u(120)), (self.u(160), self.u(66)),
-                                                   (self.u(230), self.u(122)), (w, h)])
-        pygame.draw.lines(frame, (70, 74, 120), False, [(self.u(90), self.u(120)), (self.u(160), self.u(66)),
-                                                         (self.u(230), self.u(122))], max(1, d // 2))
-        self.text.centred(frame, "JADE ASCENT", self.u(22), JADE, self.px(3))
-        self.text.centred(frame, "CLIMB THE MONASTERY, GATHER THE JADE SEALS,", self.u(52), TEXT, self.px(0.75))
-        self.text.centred(frame, "OPEN THE GATES AND FREE THE SUMMIT", self.u(61), TEXT, self.px(0.75))
+        peak = [(0, h), (self.u(70), self.u(128)), (self.u(160), self.u(70)), (self.u(250), self.u(126)), (w, h)]
+        pygame.draw.polygon(frame, (22, 20, 44), peak)
+        pygame.draw.lines(frame, (70, 74, 120), False, peak[1:-1], max(1, d // 2))
+        self.text.centred(frame, "THE ADVENTURES OF", self.u(4), HUD_LINE, self.px(1.25))
+        self.text.centred(frame, "MEI LEE", self.u(16), JADE, self.px(3))
+        if self._scroll is None:
+            self._scroll = Scroll(d)
+        self._scroll.draw(frame, self.u(160), self.u(46), time)
         beat = time % 4
         breath = int(time / 0.32) % 4
         mei = Pose("kick", 0 if beat < 3.08 else 1) if 3 <= beat < 3.6 else Pose("stand", breath)
@@ -303,14 +312,13 @@ class Renderer:
             crow = Pose("stagger", 0, -1)
         else:
             crow = Pose("stand", (breath + 1) % 4, -1)
-        ground = self.u(150)
+        ground = self.u(152)
         frame.fill((52, 50, 80), (0, ground, w, self.u(0.75)))
-        for x, width in ((120, 18), (184, 18), (232, 22), (88, 22)):
+        for x, width in ((36, 18), (272, 18), (302, 22)):
             self._shadow(frame, self.u(x), ground, width)
-        self.figures.blit(frame, "mei", mei, self.u(120), ground)
-        self.figures.blit(frame, "crow", crow, self.u(184), ground, crow.name == "stagger" and beat < 3.17)
-        self.figures.blit(frame, "golem", Pose("stand", (breath + 2) % 4, -1), self.u(232), ground)
-        self.figures.blit(frame, "warden", Pose("stand", (breath + 3) % 4, 1), self.u(80), ground)
+        self.figures.blit(frame, "mei", mei, self.u(36), ground)
+        self.figures.blit(frame, "crow", crow, self.u(272), ground, crow.name == "stagger" and beat < 3.17)
+        self.figures.blit(frame, "golem", Pose("stand", (breath + 2) % 4, -1), self.u(302), ground)
         self.text.centred(frame, "ARROWS OR WASD: RUN, JUMP, CLIMB, DUCK    M: MAP", self.u(160), DIM,
                           self.px(0.5))
         self.text.centred(frame, "FIRE: PUNCH  -  FIRE WHILE MOVING: FLYING KICK", self.u(168), DIM, self.px(0.5))

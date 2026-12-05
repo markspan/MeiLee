@@ -1,12 +1,13 @@
-; Jade Ascent: the rooms of the mountain monastery.
+; The Adventures of Mei Lee: the rooms of the mountain monastery.
 ;
 ; Each room: a [key] line, key = value settings, then 22 map rows of 40
 ; tiles between bars. Lines starting with ';' are comments. The legend is
-; in jade_ascent/level.py:
+; in MeiLee/level.py:
 ;   .  air            #  stone          =  wooden platform (stand on top)
 ;   H  ladder / vine  ^  spikes         o  jade seal
 ;   v  flame vent     b  sliding blade  A-G, I-N  gate of that group
-;   P  Mei's start    c  Crow           g  Golem          W  the Warden
+;   P  Mei Lee's start
+;   c  Crow           g  Golem          W  the Warden
 ;
 ; Exits: left/right/up/down name the neighbouring room. unlocks: the gate
 ; groups this room's seals help open (a group opens once every room that

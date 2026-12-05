@@ -7,10 +7,10 @@ import math
 import pygame
 import pytest
 
-from jade_ascent.animation import Pose
-from jade_ascent.figures import CHARACTERS, FigureDrawer
-from jade_ascent.poses import Rig, cloth, run_cycle, solve
-from jade_ascent.raster import Canvas, Material
+from MeiLee.animation import Pose
+from MeiLee.figures import CHARACTERS, FigureDrawer
+from MeiLee.poses import Rig, cloth, run_cycle, solve
+from MeiLee.raster import Canvas, Material
 
 pygame.init()
 GREY = Material(((20, 20, 20), (80, 80, 80), (150, 150, 150), (230, 230, 230)))

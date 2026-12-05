@@ -49,7 +49,7 @@ class ScreenConfig:
     detail: int = param(4, "Pixels per world unit: the picture is 320 x 200 units (4 gives 1280 x 800).", "px")
     scale: float = param(0.0, "Window size relative to the picture; 0 fits the window to the screen.", "x")
     border: int = param(4, "Border around the picture.", "units")
-    window_title: str = param("Jade Ascent", "Window title.")
+    window_title: str = param("The Adventures of Mei Lee", "Window title.")
     playfield_top: int = param(24, "Pixel row where the room starts, below the status line.", "px")
 
 
@@ -66,7 +66,7 @@ class GameConfig:
 
 @dataclass(frozen=True, slots=True)
 class PlayerConfig:
-    """Mei's movement."""
+    """Mei Lee's movement."""
 
     width: int = param(10, "Collision box width.", "px")
     climb_width: int = param(6, "Collision box width on a ladder (slim enough for one-tile shafts).", "px")
@@ -79,14 +79,14 @@ class PlayerConfig:
     max_fall: float = param(300.0, "Terminal falling speed.", "px/s")
     climb_speed: float = param(48.0, "Climbing speed on ladders and vines.", "px/s")
     hurt_fall: float = param(96.0, "Falls longer than this cost a life.", "px")
-    step_off_snap: float = param(3.0, "How close to a floor level Mei can step off a ladder.", "px")
+    step_off_snap: float = param(3.0, "How close to a floor level Mei Lee can step off a ladder.", "px")
 
 
 @dataclass(frozen=True, slots=True)
 class CombatConfig:
     """Punches, flying kicks and being hit."""
 
-    punch_time: float = param(0.25, "Length of a punch (Mei cannot move meanwhile).", "s")
+    punch_time: float = param(0.25, "Length of a punch (Mei Lee cannot move meanwhile).", "s")
     punch_reach: int = param(14, "Reach of a punch beyond the body.", "px")
     punch_damage: int = param(1, "Damage of a punch.", "hits")
     kick_speed: float = param(150.0, "Forward speed of a flying kick.", "px/s")
@@ -94,7 +94,7 @@ class CombatConfig:
     kick_reach: int = param(16, "Reach of a kick beyond the body.", "px")
     kick_damage: int = param(2, "Damage of a kick.", "hits")
     kick_recover: float = param(0.15, "Pause after landing from a kick.", "s")
-    down_time: float = param(1.2, "Time Mei lies down after a hit.", "s")
+    down_time: float = param(1.2, "Time Mei Lee lies down after a hit.", "s")
     invulnerable_time: float = param(1.6, "Grace time after getting up.", "s")
     knockback: float = param(60.0, "Sideways speed of a knock-down.", "px/s")
 
@@ -252,7 +252,7 @@ def load_config(path: Path | None = None, overrides: typing.Iterable[str] = ()) 
 def to_toml(cfg: Config | None = None) -> str:
     """A complete, commented TOML file of ``cfg`` (defaults if omitted)."""
     cfg = cfg or Config()
-    lines = ["# Jade Ascent configuration. Delete what you don't change.", ""]
+    lines = ["# The Adventures of Mei Lee configuration. Delete what you don't change.", ""]
     for sec in dataclasses.fields(cfg):
         lines += [f"[{sec.name}]  # {sec.metadata['doc']}"]
         sub = getattr(cfg, sec.name)

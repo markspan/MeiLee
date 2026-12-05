@@ -6,12 +6,12 @@ import numpy as np
 import pygame
 import pytest
 
-from jade_ascent.app import fit_scale
-from jade_ascent.audio import Audio, synthesize
-from jade_ascent.config import load_config
-from jade_ascent.level import load_rooms
-from jade_ascent.render import SCREEN_H, SCREEN_W, Renderer
-from jade_ascent.world import Controls, Game
+from MeiLee.app import fit_scale
+from MeiLee.audio import Audio, synthesize
+from MeiLee.config import load_config
+from MeiLee.level import load_rooms
+from MeiLee.render import SCREEN_H, SCREEN_W, Renderer
+from MeiLee.world import Controls, Game
 
 pygame.init()
 ROOMS = load_rooms()

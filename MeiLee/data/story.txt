@@ -1,0 +1,26 @@
+; The backstory shown on the title scroll. Lines starting with '#' are
+; headings, '!' lines are written in red ink, blank lines end a paragraph.
+; Paragraphs are wrapped to fit the scroll.
+
+# The Adventures of Mei Lee
+
+For a thousand years the monks of the Jade Peak kept watch over the valley.
+Their gates were bound with seals of green jade, and every dawn their great
+bell rang out across the river.
+
+One winter night a stranger in bronze armour climbed to the summit. The
+monks fled before him, and afterwards they called him only the Warden.
+
+He scattered the seals through forty halls, caves and terraces. He woke the
+stone guardians from their long sleep and gave the masked Crows the run of
+the mountain. One by one the gates slammed shut, and the bell fell silent.
+
+Down by the river, Mei Lee, the ferryman's daughter, watched the last light
+go out on the peak. For seven summers the old hermit of the hollow had
+taught her to strike, to leap and to climb.
+
+She wrapped her hands, tied her golden sash and set out before sunrise.
+
+! Gather the jade seals.
+! Open the gates.
+! Free the summit.

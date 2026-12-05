@@ -1,13 +1,13 @@
 """Can the game be finished? A reachability check over the rooms.
 
 Works at tile level with conservative movement limits (well inside what
-Mei can actually do): walk, drop down a ledge (no further than a fall that
+Mei Lee can actually do): walk, drop down a ledge (no further than a fall that
 hurts), hop up to two tiles or across a gap of up to four, climb ladders and
 use exits. Starting with every gate shut, it collects the seals it can reach,
 opens the gate groups whose rooms are cleared, and repeats. The game can be
-finished when every seal is reachable and Mei can reach the Warden::
+finished when every seal is reachable and Mei Lee can reach the Warden::
 
-    python -m jade_ascent.levelcheck
+    python -m MeiLee.levelcheck
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def _standable(view: RoomView, col: int, row: int) -> bool:
     body = range(row - BODY_ROWS, row)
     if not all(_free(view, col, r) for r in body):
         return False
-    # Mei is wider than a tile: one neighbouring column must be clear as well.
+    # Mei Lee is wider than a tile: one neighbouring column must be clear as well.
     return any(all(_free(view, side, r) for r in body) for side in (col - 1, col + 1))
 
 

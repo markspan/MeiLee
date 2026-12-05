@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from helpers import FLOOR, STEP, game, room, run
 
-from jade_ascent.level import TILE
-from jade_ascent.world import Controls, Kind, Mode
+from MeiLee.level import TILE
+from MeiLee.world import Controls, Kind, Mode
 
-# Mei on an upper floor; a ladder at column 20 joins it to the ground.
+# Mei Lee on an upper floor; a ladder at column 20 joins it to the ground.
 TWO_FLOORS = ["...P", "####################H###################"] + \
              ["....................H"] * 4 + ["....................H.........c", FLOOR]
 

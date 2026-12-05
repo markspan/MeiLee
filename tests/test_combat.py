@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from helpers import FLOOR, STEP, game, room, run, tap
 
-from jade_ascent.config import CombatConfig, ScoreConfig
-from jade_ascent.world import Controls, Kind, Mode, Phase
+from MeiLee.config import CombatConfig, ScoreConfig
+from MeiLee.world import Controls, Kind, Mode, Phase
 
 OPEN = (".....P", FLOOR)
 
@@ -27,7 +27,7 @@ def test_fire_while_moving_is_a_flying_kick_not_a_punch() -> None:
     assert g.state.player.mode is Mode.KICK
     assert b.y < 21 * 8                                    # off the ground
     run(g, Controls(right=True), 0.6)
-    assert b.x - x0 > 30                                   # it carries Mei forward
+    assert b.x - x0 > 30                                   # it carries Mei Lee forward
     assert b.grounded and g.state.player.mode in (Mode.STAND, Mode.RUN)
 
 

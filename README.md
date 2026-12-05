@@ -1,6 +1,6 @@
-# Jade Ascent
+# The Adventures of Mei Lee
 
-A martial-arts platformer in Python and pygame. Mei climbs a mountain
+A martial-arts platformer in Python and pygame. Mei Lee climbs a mountain
 monastery of forty screens, from the riverside foothills through caves,
 storehouses and temple halls to the snowy peaks, gathering the jade seals
 that open its gates and fighting her way up to the Warden on the summit.
@@ -24,6 +24,14 @@ overlap and a coloured outline. Runs and walks are eight-frame cycles;
 punches, kicks, wind-ups and knock-downs have their own frames; hair,
 sashes, cloaks, capes and plumes trail and sag with the movement.
 
+## The title scroll
+
+The title screen tells the backstory on a hanging scroll: the roller drops,
+the scroll unrolls, and the story drifts slowly up the aged paper in a
+handwritten broad-pen script (drawn by code, letter by letter, in
+`MeiLee/script.py`). The text itself is `MeiLee/data/story.txt`; edit it
+freely, it is wrapped to fit.
+
 ## How to play
 
 * **Jade seals** lie about every room. When a room has given up all its
@@ -35,7 +43,7 @@ sashes, cloaks, capes and plumes trail and sag with the movement.
 * **The map** (hold M or Tab, or pause) shows the rooms found so far in
   their colours, their unexplored neighbours, seals left, and in red the
   ways still barred by a gate.
-* **Crows** are quick, masked fighters with a staff. They follow Mei up and
+* **Crows** are quick, masked fighters with a staff. They follow Mei Lee up and
   down ladders and swing high: duck under the swing.
 * **Golems** are slow stone guardians that stay on their own floor and punch
   low: ducking does not help, hit them first or keep away.
@@ -54,14 +62,14 @@ sashes, cloaks, capes and plumes trail and sag with the movement.
 | P | pause (with the map) |
 | Esc | back to the title / quit |
 
-A punch does 1 damage and keeps Mei in place; a flying kick does 2 and
+A punch does 1 damage and keeps Mei Lee in place; a flying kick does 2 and
 carries her forward about 45 pixels. Jumps can be steered in the air.
 
 ## Running it
 
 ```bash
 pip install -e .                      # Python 3.11+, numpy, pygame-ce
-python -m jade_ascent
+python -m MeiLee
 ```
 
 With Miniconda on Windows:
@@ -70,33 +78,60 @@ With Miniconda on Windows:
 conda create -n jade python=3.12 numpy
 conda activate jade
 pip install -e .
-python -m jade_ascent
+python -m MeiLee
 ```
 
 Options: `--scale X` (window size; the default fits your screen), `--room NAME`
 (start in another room, handy for testing), `--config FILE`, `--set section.key=value`, `--write-config FILE`,
 `--screenshots DIR` (F12 saves a screenshot).
 
+## Level editor
+
+```bash
+python -m MeiLee --edit            # or --edit ROOM to start in that room
+```
+
+The room is shown as it looks in the game. Pick a tile or a figure in the
+palette, or type its map character, and paint with the mouse:
+
+| Input | Action |
+|---|---|
+| left drag / right drag | paint / erase |
+| middle click (or Alt + click) | pick the tile under the mouse |
+| Shift + drag | fill a rectangle |
+| `# = H ^ o v b c g W P`, `A-G`, `I-N`, or 1-0 | choose what to paint |
+| Ctrl + arrow | go to the room that way |
+| Ctrl + Shift + arrow | make a new room that way, or link the room already there |
+| F2 / T / U | rename the room, change its theme, set the gates it unlocks |
+| F4 / F1 | grid / help |
+| F5 | check that the game can still be finished |
+| F9 | play-test from the mouse position, unsaved changes included |
+| Ctrl+Z / Ctrl+Y / Ctrl+S | undo / redo / save |
+
+Edges that lead to another room are kept in step with it (walls, gaps and
+ladders), problems the game's checks find are listed as you work, and the
+mini map jumps to any room. `--rooms FILE` edits or plays another room file.
+
 ## Configuration
 
-Every tunable value is in `jade_ascent/config.py`: typed sections, each
+Every tunable value is in `MeiLee/config.py`: typed sections, each
 field with a description and unit. Values are layered: defaults, a TOML
-file, then `--set` overrides. `python -m jade_ascent --write-config all.toml`
+file, then `--set` overrides. `python -m MeiLee --write-config all.toml`
 writes every setting with comments.
 
 ## Rooms
 
-The forty rooms are in `jade_ascent/data/rooms.txt`, one block per room: a
+The forty rooms are in `MeiLee/data/rooms.txt`, one block per room: a
 `[key]` line, settings (name, theme, exits, which gate groups it unlocks)
 and a 40 x 22 tile map between bars. The legend is at the top of the file.
 Rooms sit on an 8 x 6 grid that the game works out from the exits.
 
 ```
-python -m jade_ascent.levelcheck
+python -m MeiLee.levelcheck
 ```
 
 checks that the game can be finished: starting with every gate shut, it
-collects the seals Mei can reach, opens the gates that earns, and repeats
+collects the seals Mei Lee can reach, opens the gates that earns, and repeats
 until every seal is gathered and the Warden is in reach. The tests run the
 same check, plus `level.validate` (exits that line up, rooms that fit the
 grid, gates that can open, enemies with room to stand).
@@ -104,22 +139,26 @@ grid, gates that can open, enemies with room to stand).
 ## Code
 
 ```
-jade_ascent/
+MeiLee/
   level.py      tile legend, room file format, validation
   physics.py    bodies on tiles: gravity, walls, one-way platforms, ladders
-  world.py      the rules: Mei, enemies, hazards, seals, gates, rooms (no pygame)
+  world.py      the rules: Mei Lee, enemies, hazards, seals, gates, rooms (no pygame)
   animation.py  which pose and frame a figure shows (pure)
   poses.py      skeletons: joint angles to joint positions, run and walk cycles, cloth
   raster.py     lit shapes to pixel art: tones, contact shadows, outlines
-  figures.py    Mei, the Crow, the Golem and the Warden: costumes and moves
+  figures.py    Mei Lee, the Crow, the Golem and the Warden: costumes and moves
   scenery.py    backdrops, tiles, seals, flames and blades for every theme, at any detail
   render.py     frames: playfield, status line, map, title and ending
+  scroll.py     the title's hanging scroll and its drifting story
+  script.py     the handwritten broad-pen script, every letter as pen strokes
+  editor.py     the visual level editor
   audio.py      sound effects and jingles synthesised with numpy
   levelcheck.py can the game be finished?
   config.py     every setting, TOML layering, generated documentation
   font.py       the game's 5x7 pixel font
   app.py        window, fixed-timestep loop, scenes
-  data/rooms.txt
+  data/rooms.txt  the forty rooms
+  data/story.txt the backstory on the title scroll
 ```
 
 ## Tests

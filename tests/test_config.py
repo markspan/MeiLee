@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from jade_ascent.config import Config, ConfigError, load_config, to_toml
+from MeiLee.config import Config, ConfigError, load_config, to_toml
 
 
 def test_defaults_round_trip_through_toml(tmp_path: Path) -> None:

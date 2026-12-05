@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from helpers import FLOOR, STEP, game, room, run
 
-from jade_ascent.config import PlayerConfig
-from jade_ascent.level import TILE
-from jade_ascent.world import Controls, Mode
+from MeiLee.config import PlayerConfig
+from MeiLee.level import TILE
+from MeiLee.world import Controls, Mode
 
 GROUND = 21 * TILE
 

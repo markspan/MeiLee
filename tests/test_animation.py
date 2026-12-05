@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from jade_ascent.animation import (
+from MeiLee.animation import (
     HURT_TIME,
     KICK_CHAMBER,
     RUN_CYCLE,
@@ -14,8 +14,8 @@ from jade_ascent.animation import (
     player_pose,
     player_visible,
 )
-from jade_ascent.physics import Body
-from jade_ascent.world import Enemy, Kind, Mode, Player
+from MeiLee.physics import Body
+from MeiLee.world import Enemy, Kind, Mode, Player
 
 
 def mei(mode: Mode, **body: float) -> Player:

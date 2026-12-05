@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from helpers import STEP, run
 
-from jade_ascent.config import load_config
-from jade_ascent.level import TILE, load_rooms
-from jade_ascent.physics import ladder_x
-from jade_ascent.world import Controls, Game, Mode
+from MeiLee.config import load_config
+from MeiLee.level import TILE, load_rooms
+from MeiLee.physics import ladder_x
+from MeiLee.world import Controls, Game, Mode
 
 CALM = ("enemies.crow_entry=999", "enemies.golem_entry=999")
 
@@ -88,8 +88,8 @@ def test_climbing_the_shaft_from_the_grove_into_the_caves() -> None:
 def test_random_play_keeps_everyone_inside_the_rooms() -> None:
     import random
 
-    from jade_ascent.level import FIELD_H, FIELD_W
-    from jade_ascent.physics import fits
+    from MeiLee.level import FIELD_H, FIELD_W
+    from MeiLee.physics import fits
 
     rooms = load_rooms()
     for key in rooms:
