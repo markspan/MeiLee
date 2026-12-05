@@ -1,4 +1,4 @@
-"""Game data decoded from the memory image: character sets and rooms.
+"""Game data decoded from the memory image: character sets, rooms, sprites.
 
 Nothing here is game logic; these are the original's *data formats*, which is
 why the constants are addresses. Every format is checked against the running
@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 
 from .image import MemoryImage
+from .sprites import SpriteImage, decode_images
 
 CHARSET_SOURCES = (0x9000, 0x9400, 0x9800, 0x9C00)
 PACKED_CHARS = 128
@@ -156,6 +157,7 @@ class GameAssets:
 
     charsets: tuple[Charset, ...]
     rooms: tuple[Room, ...]
+    images: tuple[SpriteImage, ...] = ()
 
     def charset(self, room: Room) -> Charset:
         return self.charsets[room.charset]
@@ -165,4 +167,4 @@ def decode_assets(image: MemoryImage) -> GameAssets:
     charsets = tuple(unpack_charset(image.block(src, PACKED_CHARS * PACKED_CHAR_SIZE))
                      for src in CHARSET_SOURCES)
     rooms = tuple(decode_room(image, n) for n in range(ROOM_COUNT))
-    return GameAssets(charsets, rooms)
+    return GameAssets(charsets, rooms, decode_images(image))

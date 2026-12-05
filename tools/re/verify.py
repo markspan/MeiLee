@@ -77,6 +77,15 @@ def main() -> int:
         print(f"charset {i} (from ${CHARSET_SOURCES[i]:04X}): {verdict}")
         ok &= len(changed) <= MAX_ANIMATED_CHARS
 
+    # Sprites: the player's two layers in buffer pointers 6 and 7 show the
+    # standing pose (images 2 and 3) right after the start.
+    for pointer, number in ((6, 2), (7, 3)):
+        live = memory[0x8000 + pointer * 64:0x8000 + pointer * 64 + 63]
+        rows = tuple(live[3 * k] for k in range(len(assets.images[number].rows)))
+        same = rows == assets.images[number].rows
+        print(f"sprite image {number}: {'ok' if same else 'DIFFERENT'}")
+        ok &= same
+
     for n in range(ROOM_COUNT):
         c64 = copy.deepcopy(base)
         c64.mem[ROOM_NUMBER] = n

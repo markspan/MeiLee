@@ -11,8 +11,9 @@ from . import render
 from .assets import GameAssets
 from .config import Config
 from .render import SCREEN_H, SCREEN_W, Pose, centred_text, draw_figure, draw_text
+from .sprites import PLAYER_POSES, PlayerAction
 from .terrain import build_all
-from .world import Action, Controls, EnemyKind, Game, Phase
+from .world import Action, Controls, EnemyKind, Game, Phase, Player
 
 
 @dataclass(slots=True)
@@ -38,6 +39,30 @@ class KeyMap:
         return Controls(held(self.left), held(self.right), held(self.up), held(self.down), held(self.fire))
 
 
+def player_pose(player: Player) -> tuple[int, bool]:
+    """Tape pose number for the player's state, and whether to mirror it.
+
+    Only the right-facing versions of most poses have been identified, so
+    left-facing ones are mirrored, except running, which has its own images.
+    """
+    b = player.body
+    left = b.facing < 0
+    match b.action:
+        case Action.RUN:
+            cycle = PLAYER_POSES[PlayerAction.RUN_LEFT if left else PlayerAction.RUN_RIGHT]
+            return cycle[int(b.stride * len(cycle)) % len(cycle)], False
+        case Action.AIR:
+            seq = PLAYER_POSES[PlayerAction.LEAP if b.vx else PlayerAction.JUMP]
+            step = 0 if b.vy < 0 else len(seq) - 1
+            return seq[step], left
+        case Action.STRIKE:
+            return PLAYER_POSES[PlayerAction.PUNCH][0], left
+        case Action.DUCK:
+            return PLAYER_POSES[PlayerAction.DUCK][0], left
+        case _:
+            return PLAYER_POSES[PlayerAction.STAND][0], left
+
+
 class App:
     """Owns the window and runs the title and play scenes."""
 
@@ -55,6 +80,7 @@ class App:
         self.room_images = [render.render_room(r, assets.charset(r), colours) for r in assets.rooms]
         self.screenshots = screenshots
         self.clock = pygame.time.Clock()
+        self._poses: dict[tuple[int, bool], pygame.Surface] = {}
 
     def run(self) -> None:
         while self._title():

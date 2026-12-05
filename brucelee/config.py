@@ -56,6 +56,7 @@ class ScreenConfig:
     scale: int = param(3, "Window scale factor.", "x")
     border: int = param(24, "Border around the 320x200 picture.", "px")
     window_title: str = param("Bruce Lee (Python port)", "Window title.")
+    use_tape_sprites: bool = param(True, "Draw the player with the tape's own images.")
     playfield_top: int = param(24, "Pixel row where the room starts (text row 3).", "px",
                                "room drawn from $8C78")
 
@@ -93,17 +94,18 @@ class PlayerConfig:
 
     width: int = param(12, "Collision box width.", "px")
     height: int = param(32, "Collision box height.", "px")
-    run_speed: float = param(60.0, "Running speed.", "px/s", "estimate")
+    run_speed: float = param(84.0, "Running speed.", "px/s", "measured: 64 px in 38 frames")
     climb_speed: float = param(40.0, "Climbing speed.", "px/s", "estimate")
-    jump_speed: float = param(150.0, "Initial upward speed of a jump.", "px/s", "estimate")
-    leap_speed: float = param(70.0, "Horizontal speed of a running jump.", "px/s", "estimate")
-    gravity: float = param(420.0, "Downward acceleration.", "px/s^2", "estimate")
+    jump_speed: float = param(96.0, "Upward speed at take-off.", "px/s", "measured: 12 px high hop")
+    leap_speed: float = param(60.0, "Forward speed of a leap.", "px/s", "measured: about 48 px per leap")
+    gravity: float = param(384.0, "Downward acceleration.", "px/s^2", "measured: fits the 12 px hop")
     max_fall: float = param(200.0, "Terminal falling speed.", "px/s", "estimate")
     fatal_fall: float = param(64.0, "Falls longer than this cost a life.", "px", "estimate")
-    attack_time: float = param(0.3, "Duration of a punch or kick.", "s", "estimate")
+    attack_time: float = param(0.24, "Length of a punch or kick.", "s", "measured: punch pose held 12 frames")
     attack_reach: int = param(14, "Reach of a punch or kick beyond the body.", "px", "estimate")
     lives: int = param(5, "Lives at the start.", "lives", "estimate")
     start: tuple[int, int] = param((24, 0), "Start position (x px, double row) in room 0.")
+    pose_time: float = param(0.06, "Time each running pose is shown.", "s", "measured: 3 frames")
 
 
 @dataclass(frozen=True, slots=True)

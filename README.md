@@ -18,11 +18,12 @@ sets are decoded at start-up from your own copy of the tape image.
 | Tape decoding (KERNAL + both turbo files), start-up relocation | done, verified |
 | All 20 rooms, 4 character sets | done, verified against the running original |
 | Room colours | first room's colours for all rooms (band records not decoded) |
-| Player: run, jump, leap, climb, duck, punch, kick, falls | rules in spirit; speeds are estimates |
+| Player: run, jump, leap, climb, duck, punch, kick, falls | run speed, hop, leap and punch timing measured on the original; rest estimates |
 | Ninja and Yamo | simple approach-and-strike behaviour in spirit |
 | Terrain (floors, climbable meshes) | **inferred from pixels**, not yet the original's rules |
 | Room links | rooms 0-19 in a row; the real map is not decoded yet |
-| Figures | **original placeholder mannequins**; sprite decoding is next |
+| Sprite images (210) | decoded and verified; player drawn with measured poses (stand, run, jump, leap, punch, duck) |
+| Enemy figures, kick, climb poses | original placeholders until measured |
 | Lanterns, traps, the wizard, sound | not yet |
 
 See `docs/reverse-engineering.md` for what is known and the open questions.
@@ -69,6 +70,7 @@ brucelee/
   tape.py      .tap decoding: pulses, turbo framing, both files
   image.py     game memory after loading and the start-up relocation
   assets.py    character sets and rooms (the original's data formats)
+  sprites.py   sprite images and measured player poses
   terrain.py   floors and climbable cells (provisional: inferred from pixels)
   world.py     rules: bodies, player, enemies, rooms, scoring (no pygame)
   render.py    rooms via numpy, text, placeholder figures

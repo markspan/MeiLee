@@ -18,6 +18,7 @@ import pygame
 from . import font
 from .assets import ROOM_COLUMNS, ROOM_ROWS, Charset, Room
 from .config import Config
+from .sprites import PIXEL_STRETCH, SpriteImage
 
 SCREEN_W, SCREEN_H = 320, 200
 CELL_W, CELL_H = 8, 16                 # double-height room cells
@@ -123,6 +124,22 @@ def draw_figure(target: pygame.Surface, x: float, y: float, height: int, colour:
         hands = [(sx + 4 * swing * f, sy + arm), (sx - 4 * swing * f, sy + arm)]
     for hand in hands:
         pygame.draw.line(target, rgb, shoulder, hand, w)
+
+
+def pose_surface(images: tuple[SpriteImage, ...], pose: int, flip: bool = False) -> pygame.Surface:
+    """A figure from the tape: images ``pose`` and ``pose + 1`` overlaid, stretched.
+
+    The surface is transparent outside the figure; its bottom edge is the
+    sprite's bottom row.
+    """
+    layers = (images[pose], images[pose + 1])
+    width = max(layer.width for layer in layers) * PIXEL_STRETCH
+    surface = pygame.Surface((width, 21), pygame.SRCALPHA)
+    for layer in layers:
+        rgb = PALETTE[layer.colour]
+        for x, y in layer.pixels():
+            surface.fill(rgb, (x * PIXEL_STRETCH, y, PIXEL_STRETCH, 1))
+    return pygame.transform.flip(surface, True, False) if flip else surface
 
 
 def background_colours(cfg: Config) -> tuple[int, int, int]:

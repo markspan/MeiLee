@@ -73,6 +73,21 @@ feeds the raster IRQ: `$0153-$0155` go to `$D021-$D023` at the top of the
 playfield and the chain reads further entries per band. The records overlap
 in memory. Meaning of the remaining bytes and the band lines: **open**.
 
+## Sprites
+
+Frame builder `$2706` / `$268D`, double-buffered into `$8180-$833F`
+(pointers alternate between two sets). 210 images; tables indexed by image
+number: pointer `$59BD`/`$5A8F`, rows `$5B61`, colour `$5C33`, width flag
+`$5CBF`. Narrow: rows + 1 bytes, one per sprite row. Wide: 2 bytes per row.
+Sprites are hi-res and X-expanded. A figure is two overlaid sprites: pose
+`p` = images `p` (sprite 0) and `p + 1` (sprite 1), each in its own colour.
+Current pose per actor: `$4F5B,X`.
+
+Measured (player, `tools/re`): stand 2; run right 18/20 and left 14/16, 3
+frames each, about 84 px/s; jump 8, 30, 32 (12 px hop); leap 38, 40 (about
+48 px, 11 px high); punch 6 for 12 frames; duck 66. Kick, climb and the
+enemies' poses: open.
+
 ## Symbols
 
 A fragment of the assembler's symbol table survives at `$8F00+` (tape):
@@ -89,8 +104,8 @@ player 1.
 
 ## Open questions (next steps)
 
-1. **Sprites**: frames are composed at run time into bank 2 (pointers `$60`,
-   `$6F` seen in room 0). Decode via the `PL*`/`IMG*` tables.
+1. **Poses**: kick, climb, falling, and the Ninja's and Yamo's poses; the
+   animation tables proper (record more actions in the harness).
 2. **Terrain**: which character codes are floor, climbable and lanterns. The
    port infers terrain from pixels until this is decoded.
 3. **Room links**: the port walks rooms 0-19 in order; the real map has
