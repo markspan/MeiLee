@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+# Never commit anything from the original game
+*.tap
+*.TAP
+*.prg
+*.bin
+shots/
+screenshots/

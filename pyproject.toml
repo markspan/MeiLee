@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "brucelee"
+version = "0.1.0"
+description = "Bruce Lee (Datasoft, 1984, C64) as a native Python/pygame game; data read from your own tape"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "GPL-2.0-or-later" }
+authors = [{ name = "Mark Span" }]
+dependencies = ["numpy>=1.26", "pygame-ce>=2.4"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+re = ["py65>=1.1"]          # tools/re: run the original for verification
+
+[project.scripts]
+brucelee = "brucelee.__main__:main"
+
+[tool.setuptools]
+packages = ["brucelee"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
