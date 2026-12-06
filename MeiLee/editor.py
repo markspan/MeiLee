@@ -14,7 +14,7 @@ Mouse
     mini map           click a room to edit it
 
 Keys
-    # = H ^ o v b c g W P, A-G, I-N   choose what to paint (the map characters)
+    # = H ^ o v b c g W P x k s f a, A-G, I-N   choose what to paint (the map characters)
     1 2 3 4 5 6 7 8 9 0               air, stone, platform, ladder, spikes, seal, vent, blade, Crow, Golem
     Ctrl + arrow                      go to the room that way
     Ctrl + Shift + arrow              make a new room that way (or link the one already there)
@@ -39,8 +39,10 @@ from .animation import Pose
 from .app import KeyMap
 from .config import Config
 from .figures import FigureDrawer
+from .items import Loot
 from .level import (
     COLUMNS,
+    FIXED,
     GATE_GROUPS,
     OPPOSITE,
     ROWS,
@@ -60,6 +62,7 @@ from .level import (
     validate,
 )
 from .levelcheck import check
+from .props import PropArt
 from .render import DIM, HUD_BG, HUD_LINE, JADE, RED, TEXT, Renderer
 from .scenery import PALETTES, BladeArt, TileArt, draw_seal, mix, render_static, shade
 from .world import Game, Phase
@@ -67,10 +70,12 @@ from .world import Game, Phase
 PALETTE: tuple[tuple[str, str], ...] = (
     (".", "AIR"), ("#", "STONE"), ("=", "PLATFORM"), ("H", "LADDER"), ("^", "SPIKES"), ("o", "SEAL"),
     ("v", "VENT"), ("b", "BLADE"), ("c", "CROW"), ("g", "GOLEM"), ("W", "WARDEN"), ("P", "START"),
+    ("x", "CRATE"), ("k", "BARREL"), ("s", "BOOK"), ("f", "PEACH"), ("a", "CHARM"),
     *((g, f"GATE {g}") for g in GATE_GROUPS),
 )
 NUMBER_KEYS = ".#=H^ovbcg"                  # 1 2 3 4 5 6 7 8 9 0
 FIGURES = {"c": "crow", "g": "golem", "W": "warden", "P": "mei"}
+TREASURES = {"f": Loot.PEACH, "a": Loot.CHARM}
 ONLY_ONE = {"P": "start", "W": "Warden"}   # placing one elsewhere removes the old one
 PANEL_W, TOP_BAR, BOTTOM_BAR = 300, 40, 100
 SWATCH = 46
@@ -223,8 +228,8 @@ class Editor:
             other = self.drafts.get(draft.exits.get("left" if col == 0 else "right", ""))
             if other is not None:
                 cell = other.rows[row][COLUMNS - 1 - col]
-                solid = tile_of(char) in SOLID
-                if (tile_of(cell) in SOLID) != solid:
+                solid = tile_of(char) in FIXED
+                if (tile_of(cell) in FIXED) != solid:
                     other.rows[row][COLUMNS - 1 - col] = "#" if solid else "."
                     self.changed(other.key)
                     self.say(f"MATCHED THE EDGE OF {other.name}", DIM)
@@ -236,7 +241,7 @@ class Editor:
                 if (char == "H") != (cell == "H"):
                     beside = [other.rows[orow][c] for c in (col - 1, col + 1) if 0 <= c < COLUMNS]
                     other.rows[orow][col] = "H" if char == "H" else (
-                        "#" if any(tile_of(b) in SOLID for b in beside) else ".")
+                        "#" if any(tile_of(b) in FIXED for b in beside) else ".")
                     self.changed(other.key)
                     self.say(f"MATCHED THE LADDER IN {other.name}", DIM)
 
@@ -317,7 +322,7 @@ class Editor:
         if side in ("left", "right"):
             col, ocol = (0, COLUMNS - 1) if side == "left" else (COLUMNS - 1, 0)
             for r in range(ROWS):
-                other.rows[r][ocol] = "#" if tile_of(draft.rows[r][col]) in SOLID else "."
+                other.rows[r][ocol] = "#" if tile_of(draft.rows[r][col]) in FIXED else "."
             return
         row, orow = (0, ROWS - 1) if side == "up" else (ROWS - 1, 0)
         for c, ch in enumerate(draft.rows[row]):
@@ -557,7 +562,7 @@ class Editor:
         version = self.versions.get(draft.key, 0)
         kept = self._statics.get(draft.key)
         if kept is None or kept[0] != version:
-            kept = (version, render_static(draft.room(), self.d))
+            kept = (version, render_static(draft.room(), self.d, self.cfg.backdrop.volcano_chance))
             self._statics[draft.key] = kept
         return kept[1]
 
@@ -599,6 +604,15 @@ class Editor:
         elif ch in FIGURES:
             facing = 1 if c < COLUMNS // 2 else -1
             self.renderer.figures.blit(canvas, FIGURES[ch], Pose("stand", 0, facing), x + tile / 2, y + tile)
+        elif ch in ("x", "k"):
+            props = self.renderer.props
+            canvas.blit(props.crate(self.draft.theme, c + r) if ch == "x" else props.barrel(self.draft.theme), (x, y))
+        elif ch == "s":
+            lectern = self.renderer.props.lectern(False)
+            canvas.blit(lectern, (x + tile // 2 - lectern.get_width() // 2, y + tile - lectern.get_height()))
+        elif ch in TREASURES:
+            art = self.renderer.props.treasure(TREASURES[ch])
+            canvas.blit(art, (x + tile // 2 - art.get_width() // 2, y + tile - 1 - art.get_height()))
         elif ghost:
             tile_art = {"#": art.stone(0), "=": art.platform(), "H": art.ladder(), "^": art.spikes(),
                         "v": art.vent()}.get(ch)
@@ -681,6 +695,13 @@ class Editor:
                 BladeArt(4).blit(s, size / 2, size / 2, 0.0)
             elif char in FIGURES:
                 self.icons.blit(s, FIGURES[char], Pose("stand"), size / 2, size - 3)
+            elif char in ("x", "k"):
+                props = PropArt(5)
+                s.blit(props.crate(theme) if char == "x" else props.barrel(theme), (1, 1))
+            elif char in ("s", *TREASURES):
+                props = PropArt(3) if char == "s" else PropArt(4)
+                art = props.lectern(False) if char == "s" else props.treasure(TREASURES[char])
+                s.blit(art, ((size - art.get_width()) // 2, size - 2 - art.get_height()))
             self._swatch_art[key] = s
         return self._swatch_art[key]
 
@@ -759,7 +780,7 @@ class Editor:
                  "LEFT DRAG: PAINT    RIGHT DRAG: ERASE",
                  "MIDDLE CLICK OR ALT+CLICK: PICK THE TILE UNDER THE MOUSE",
                  "SHIFT + DRAG: FILL A RECTANGLE",
-                 "TYPE A MAP CHARACTER (# = H ^ O V B C G W P A-N) OR 1-0 TO CHOOSE",
+                 "TYPE A MAP CHARACTER (# = H ^ O V B C G W P X K S F A, GATES SHIFT+A-N) OR 1-0",
                  "CTRL + ARROW: GO TO THE NEXT ROOM THAT WAY",
                  "CTRL + SHIFT + ARROW: MAKE OR LINK A ROOM THAT WAY",
                  "F2: NAME   T: THEME   U: UNLOCKS   F4: GRID",

@@ -139,6 +139,35 @@ def summit() -> None:
     shot("summit", g)
 
 
+def storehouse() -> None:
+    """A flying kick sends two barrels rolling through the Rice Storehouse."""
+    g = game("storehouse", 13, 15, *QUICK_FOES, "items.coin_chance=1")
+    run(g, Controls(), 2)
+    hold_off(g)
+    run(g, Controls(left=True), 6)
+    run(g, Controls(left=True, fire=True), 1)
+    run(g, Controls(left=True), 9)
+    shot("storehouse", g)
+
+
+def golem() -> None:
+    """A Golem heaves a barrel overhead to roll at Mei Lee in the Monks' Dormitory."""
+    g = game("dormitory", 14, 15, "enemies.golem_entry=0", "enemies.crow_entry=99")
+    for _ in range(600):
+        run(g, Controls(), 1)
+        big = next((e for e in g.state.enemies if e.kind is Kind.GOLEM), None)
+        if big is not None and big.mode is Mode.WINDUP and big.action == "barrel" and big.anim > 0.4:
+            break
+    shot("golem", g)
+
+
+def page() -> None:
+    """Reading the first page of the chronicle by the Mountain Gate."""
+    g = game("gate", 3, 20, *QUICK_FOES)
+    run(g, Controls(left=True), 25)
+    shot("page", g)
+
+
 def world_map() -> None:
     """The map partway up the mountain."""
     g = game("courtyard", 4, 15)
@@ -209,11 +238,11 @@ def cast() -> None:
     """Mei Lee and her foes at dusk under the game's title."""
     surface, ground = stage("dusk", 1800, 860, seed=7)
     title_lettering(surface, "The Adventures of Mei Lee", 3 * ART)
-    place(surface, "mei", "kick", 1, 400, ground, lift=7)
-    place(surface, "crow", "windup", 0, 760, ground, facing=-1)
-    place(surface, "golem", "windup", 0, 1070, ground, facing=-1)
-    place(surface, "warden", "throw", 1, 1550, ground, facing=-1)
-    ring_blade(surface, 1215, ground - 34 * ART)
+    place(surface, "mei", "kick", 1, 330, ground, lift=7)
+    place(surface, "crow", "windup", 0, 660, ground, facing=-1)
+    place(surface, "golem", "windup", 0, 1060, ground, facing=-1)
+    place(surface, "warden", "throw", 1, 1590, ground, facing=-1)
+    ring_blade(surface, 1330, ground - 34 * ART)
     save("cast", surface)
 
 
@@ -251,6 +280,6 @@ if __name__ == "__main__":
     ROOMS = load_rooms()
     RENDERER = Renderer(4)
     scenes = {f.__name__: f for f in (cast, portraits, title, mountain_gate, terraces, forge, archive, steps,
-                                      summit, world_map, editor)}
+                                      summit, storehouse, golem, page, world_map, editor)}
     for name in sys.argv[1:] or scenes:
         scenes[name]()

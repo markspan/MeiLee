@@ -1,4 +1,4 @@
-"""Game rules: Mei Lee, the enemies, hazards, seals, gates and rooms.
+"""Game rules: Mei Lee, the enemies, hazards, seals, gates, rooms and the things to find.
 
 Pure Python with no pygame, so every rule can be tested headless. Call
 :meth:`Game.update` once per logic tick with that tick's :class:`Controls`.
@@ -7,8 +7,10 @@ Mei Lee runs, jumps (steerable in the air), climbs ladders and vines, ducks,
 punches when standing and does a flying kick when fire is pressed while
 moving or in the air. Jade seals open gates: a gate group opens once every
 room that unlocks it has given up all its seals. Crows climb after Mei Lee and
-swing high (duck under them); Golems stay on their floor and punch low; the
-Warden on the summit throws discs, high and low in turn.
+swing high (duck under them). Golems are big and punch low; they leap up to
+her floor or drop down to it, shake the ground when they land, and roll
+barrels at her. The Warden on the summit throws discs, high and low in turn. Crates, barrels,
+books and treasures are described in :mod:`MeiLee.items`.
 """
 
 from __future__ import annotations
@@ -18,8 +20,20 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 
 from .config import Config
-from .level import COLUMNS, FIELD_H, FIELD_W, ROWS, SOLID, TILE, Marker, Room, Tile, start_room
+from .items import (
+    BARREL_HALF,
+    BURST_LIFE,
+    Burst,
+    Loot,
+    RollingBarrel,
+    Treasure,
+    barrel_body,
+    crate_holds,
+    treasure_body,
+)
+from .level import COLUMNS, FIELD_H, FIELD_W, PROPS, ROWS, SOLID, TILE, Marker, Room, Tile, start_room
 from .physics import (
+    EPS,
     Body,
     climb,
     fits,
@@ -79,7 +93,7 @@ class Phase(Enum):
 
 
 #: Body sizes per figure: half width, height (px).
-SIZES = {Kind.CROW: (5.0, 30.0), Kind.GOLEM: (7.0, 32.0), Kind.WARDEN: (7.0, 40.0)}
+SIZES = {Kind.CROW: (5.0, 30.0), Kind.GOLEM: (9.0, 44.0), Kind.WARDEN: (7.0, 40.0)}
 MARKER_KIND = {Marker.CROW: Kind.CROW, Marker.GOLEM: Kind.GOLEM, Marker.WARDEN: Kind.WARDEN}
 STRIKE_SHOW_TIME = 0.15        # how long an enemy holds its strike pose (s)
 WARDEN_ENTRY = 1.0             # the Warden steps out this long after Mei Lee arrives (s)
@@ -88,25 +102,29 @@ SPIKE_INSET = 3                # spikes hurt only in the lower part of their til
 DISC_HALF = (3.0, 2.0)         # half width and half height of a disc (px)
 BLADE_HALF = 3.0               # half size of a blade (px)
 FRICTION = 6.0                 # decay rate of knock-back speed (1/s)
+SHAKE_TIME = 0.4               # how long the ground shakes when a Golem lands (s)
+BARREL_RANGE = 56.0            # a Golem rolls barrels at Mei Lee only when she is further away than this (px)
 
 
 class RoomView:
-    """The current room's tiles as the rules see them: seals taken, gates open.
+    """The current room's tiles as the rules see them: seals taken, gates open, props cleared away.
 
     Beyond an edge with an exit the edge tiles continue, so floors and ladders
     lead out of the room; beyond any other edge, and everywhere outside when
-    ``sealed`` (enemies never leave a room), is stone.
+    ``sealed`` (enemies never leave a room), is stone. ``cleared`` holds the
+    crates smashed and the barrels rolled away.
     """
 
     def __init__(self, room: Room, collected: set[tuple[int, int]], open_groups: set[str],
-                 sealed: bool = False):
+                 sealed: bool = False, cleared: set[tuple[int, int]] | frozenset = frozenset()):
         self.room, self.sealed = room, sealed
-        self.grid = [[self._resolve(c, r, collected, open_groups) for c in range(COLUMNS)]
+        self.grid = [[self._resolve(c, r, collected, open_groups, cleared) for c in range(COLUMNS)]
                      for r in range(ROWS)]
 
-    def _resolve(self, col: int, row: int, collected: set[tuple[int, int]], open_groups: set[str]) -> Tile:
+    def _resolve(self, col: int, row: int, collected: set[tuple[int, int]], open_groups: set[str],
+                 cleared: set[tuple[int, int]] | frozenset) -> Tile:
         tile = self.room.tile(col, row)
-        if tile is Tile.SEAL and (col, row) in collected:
+        if (tile is Tile.SEAL and (col, row) in collected) or (tile in PROPS and (col, row) in cleared):
             return Tile.AIR
         if tile is Tile.GATE and self.room.char(col, row) in open_groups:
             near = [self.room.tile(col, r) for r in (row - 1, row + 1) if 0 <= r < ROWS]
@@ -155,6 +173,10 @@ class Enemy:
     throws: int = 0
     climb_dir: int = 0
     anim: float = 0.0
+    action: str = ""            # what a wind-up leads to: "punch", "leap" or "barrel"
+    leap_timer: float = 0.0     # Golems: time until the next leap
+    barrel_timer: float = 0.0   # Golems: time until the next barrel
+    leap_vx: float = 0.0        # Golems: sideways speed held through a leap (px/s)
 
 
 @dataclass(slots=True)
@@ -197,6 +219,15 @@ class GameState:
     blades: list[Blade] = field(default_factory=list)
     pending: list[tuple[Kind, int, int, float]] = field(default_factory=list)
     collected: dict[str, set[tuple[int, int]]] = field(default_factory=dict)
+    cleared: dict[str, set[tuple[int, int]]] = field(default_factory=dict)    # crates smashed, barrels rolled
+    read: dict[str, set[tuple[int, int]]] = field(default_factory=dict)       # books read
+    treasures: dict[str, list[Treasure]] = field(default_factory=dict)        # waiting to be picked up
+    barrels: list[RollingBarrel] = field(default_factory=list)
+    bursts: list[Burst] = field(default_factory=list)
+    charms: int = 0
+    pages_read: int = 0
+    reading: int | None = None          # the page on screen; the game waits until fire is pressed
+    shake: float = 0.0                  # the ground shakes while this lasts (s)
     open_groups: set[str] = field(default_factory=set)
     visited: set[str] = field(default_factory=set)       # rooms Mei Lee has been in, for the map
     warden_defeated: bool = False
@@ -213,6 +244,7 @@ class Game:
         self.seals = {key: frozenset(room.positions(Tile.SEAL)) for key, room in rooms.items()}
         self.vents = {key: tuple(room.positions(Tile.VENT)) for key, room in rooms.items()}
         self.gates = {key: room.gates() for key, room in rooms.items()}
+        self.books = {key: tuple(room.positions(Marker.BOOK)) for key, room in rooms.items()}
         if start is not None:
             key, col, row = start
         elif cfg.game.start_room:
@@ -225,9 +257,17 @@ class Game:
         body = Body(ladder_x(col), float((row + 1) * TILE), p.width / 2, float(p.height), grounded=True)
         body.apex = body.y
         self.state = GameState(key, Player(body), cfg.game.lives, cfg.game.extra_life_every,
-                               collected={k: set() for k in rooms})
+                               collected={k: set() for k in rooms}, cleared={k: set() for k in rooms},
+                               read={k: set() for k in rooms},
+                               treasures={k: self._placed_treasures(r) for k, r in rooms.items()})
         self._ident = 0
         self._enter_room()
+
+    @staticmethod
+    def _placed_treasures(room: Room) -> list[Treasure]:
+        kinds = {Marker.PEACH: Loot.PEACH, Marker.CHARM: Loot.CHARM}
+        return [Treasure(kinds[m], treasure_body(ladder_x(c), (r + 1) * TILE - 1.0)) for m, c, r in room.markers
+                if m in kinds]
 
     @staticmethod
     def _entry_point(room: Room) -> tuple[int, int]:
@@ -272,19 +312,30 @@ class Game:
         if s.phase is not Phase.PLAYING:
             s.phase_timer += dt
             return
+        if s.reading is not None:
+            if pressed:
+                s.reading = None
+                s.events.append("page")
+            return
         s.time += dt
         s.room_time += dt
+        s.shake = max(0.0, s.shake - dt)
         self._update_player(controls, pressed, jump, dt)
         if s.phase is not Phase.PLAYING:
             return
         self._update_blades(dt)
+        self._update_barrels(dt)
         self._spawn_enemies()
         for enemy in s.enemies:
             self._update_enemy(enemy, dt)
         self._update_discs(dt)
+        self._update_treasures(dt)
         self._player_hazards()
         self._collect_seals()
+        self._collect_treasures()
+        self._read_books()
         self._use_exits()
+        s.bursts = [burst for burst in s.bursts if s.time - burst.born < BURST_LIFE]
         if s.warden_defeated:
             s.victory_timer += dt
             if s.victory_timer >= self.cfg.game.victory_delay:
@@ -436,7 +487,9 @@ class Game:
         p.anim += dt
         p.body.vx = 0.0
         if cb.punch_time * 0.2 <= p.timer <= cb.punch_time * 0.75:
-            self._player_strikes(self._attack_box("punch"), cb.punch_damage)
+            box = self._attack_box("punch")
+            self._player_strikes(box, cb.punch_damage)
+            self._strike_props((box[0], box[1], box[2], p.body.y - 1))       # low enough for a crate
         self._physics(p.body, dt)
         if p.timer <= 0:
             p.mode = Mode.STAND
@@ -473,6 +526,8 @@ class Game:
             if overlaps(box, enemy.body.box()):
                 p.hit.add(enemy.ident)
                 self._damage_enemy(enemy, damage, p.body.facing)
+        if p.mode is Mode.KICK:
+            self._strike_props(box)
 
     def _check_fall(self, fall: float) -> None:
         if fall > self.cfg.player.hurt_fall and self.player_vulnerable():
@@ -481,6 +536,12 @@ class Game:
     def _hurt_player(self, source_x: float | None, cause: str) -> None:
         s, p, cb = self.state, self.state.player, self.cfg.combat
         b = p.body
+        if s.charms > 0:                                  # a paper charm takes the blow instead
+            s.charms -= 1
+            p.invulnerable = self.cfg.items.charm_grace
+            s.bursts.append(Burst("charm", b.x, b.y - b.height / 2, s.time))
+            s.events += ["charm", cause]
+            return
         s.lives -= 1
         s.events += ["hurt", cause]
         self._set_height(self.cfg.player.height)
@@ -535,6 +596,147 @@ class Game:
                     s.events.append("gate")
         self._build_views()
 
+    # ------------------------------------------------------ things to find
+    def _strike_props(self, box: tuple[float, float, float, float]) -> None:
+        """A blow that reaches a crate smashes it; one that reaches a barrel sends it rolling."""
+        x0, y0, x1, y1 = box
+        for row in range(max(0, math.floor(y0 / TILE)), min(ROWS - 1, math.floor((y1 - EPS) / TILE)) + 1):
+            for col in range(max(0, math.floor(x0 / TILE)), min(COLUMNS - 1, math.floor((x1 - EPS) / TILE)) + 1):
+                tile = self.view.kind(col, row)
+                if tile is Tile.CRATE:
+                    self._smash_crate(col, row)
+                elif tile is Tile.BARREL:
+                    self._roll_barrel(col, row, self.state.player.body.facing)
+        s, ic = self.state, self.cfg.items
+        for barrel in s.barrels:                          # a Golem's barrel, struck: back it goes
+            if barrel.hostile and overlaps(box, barrel.body.box()):
+                barrel.hostile, barrel.timer = False, ic.barrel_time
+                barrel.hit.clear()
+                barrel.body.vx = s.player.body.facing * ic.barrel_speed
+                self._add_score(self.cfg.score.hit)
+                s.events += ["roll", "deflect"]
+
+    def _smash_crate(self, col: int, row: int) -> None:
+        s, ic = self.state, self.cfg.items
+        s.cleared[s.room].add((col, row))
+        self._build_views()
+        self._add_score(self.cfg.score.crate)
+        s.events.append("smash")
+        x, y = ladder_x(col), float((row + 1) * TILE)
+        s.bursts.append(Burst("splinters", x, y - TILE / 2, s.time))
+        loot = crate_holds(s.room, col, row, ic)
+        if loot is not None:
+            body = treasure_body(x, y)
+            body.vy, body.apex = -ic.treasure_pop, y
+            s.treasures[s.room].append(Treasure(loot, body, falls=True, born=s.time))
+
+    def _roll_barrel(self, col: int, row: int, direction: int, hostile: bool = False) -> None:
+        s, ic = self.state, self.cfg.items
+        s.cleared[s.room].add((col, row))
+        self._build_views()
+        speed = self.cfg.enemies.golem_barrel_speed if hostile else ic.barrel_speed
+        body = barrel_body(ladder_x(col), float((row + 1) * TILE), direction, speed)
+        s.barrels.append(RollingBarrel(body, ic.barrel_time, hostile=hostile))
+        s.events.append("roll")
+
+    def _update_barrels(self, dt: float) -> None:
+        s, pc = self.state, self.cfg.player
+        for barrel in list(s.barrels):
+            b = barrel.body
+            speed = b.vx
+            result = move(b, self.view, dt, pc.gravity, pc.max_fall)
+            barrel.spin += speed * dt / b.half_width
+            barrel.timer -= dt
+            if not -TILE <= b.x <= FIELD_W + TILE or b.y > FIELD_H + 2 * TILE:
+                s.barrels.remove(barrel)                       # rolled out of the room
+                continue
+            if result.hit_wall:
+                ahead = math.floor((b.x + math.copysign(b.half_width + 1, speed)) / TILE)
+                for row in b.rows():
+                    tile = self.view.kind(ahead, row)
+                    if tile is Tile.CRATE:
+                        self._smash_crate(ahead, row)
+                    elif tile is Tile.BARREL:
+                        self._roll_barrel(ahead, row, 1 if speed > 0 else -1, barrel.hostile)
+                self._burst_barrel(barrel)
+                continue
+            b.vx = speed
+            stopped = barrel.timer <= 0 or self._hazard_boxes(b)
+            if barrel.hostile:
+                if self.player_vulnerable() and overlaps(b.box(), s.player.body.box()):
+                    self._hurt_player(b.x, "barrel")
+                    stopped = True
+                if stopped:
+                    self._burst_barrel(barrel)
+                continue
+            for enemy in s.enemies:
+                if enemy.ident in barrel.hit or enemy.mode in (Mode.DOWN, Mode.DEFEATED):
+                    continue
+                if overlaps(b.box(), enemy.body.box()):
+                    barrel.hit.add(enemy.ident)
+                    direction = 1 if speed > 0 else -1
+                    if enemy.kind is Kind.WARDEN:
+                        self._damage_enemy(enemy, self.cfg.items.barrel_damage, direction)
+                        stopped = True
+                    else:
+                        self._damage_enemy(enemy, enemy.hp, direction)
+            if stopped:
+                self._burst_barrel(barrel)
+
+    def _burst_barrel(self, barrel: RollingBarrel) -> None:
+        s = self.state
+        s.barrels.remove(barrel)
+        s.bursts.append(Burst("staves", barrel.body.x, barrel.body.y - barrel.body.height / 2, s.time))
+        s.events.append("burst")
+
+    def _update_treasures(self, dt: float) -> None:
+        s, pc = self.state, self.cfg.player
+        treasures = s.treasures[s.room]
+        for treasure in list(treasures):
+            if treasure.falls:
+                move(treasure.body, self.view, dt, pc.gravity, pc.max_fall)
+                if treasure.body.y > FIELD_H + 2 * TILE:
+                    treasures.remove(treasure)                 # fell out of the room
+
+    def _collect_treasures(self) -> None:
+        s, sc, ic = self.state, self.cfg.score, self.cfg.items
+        box = s.player.body.box()
+        treasures = s.treasures[s.room]
+        for treasure in list(treasures):
+            if not overlaps(box, treasure.body.box()):
+                continue
+            treasures.remove(treasure)
+            x, y = treasure.body.x, treasure.body.y - treasure.body.height
+            s.bursts.append(Burst("sparkle", x, y, s.time))
+            s.events.append("treasure")
+            if treasure.kind is Loot.COINS:
+                self._add_score(sc.coins)
+                s.bursts.append(Burst("points", x, y, s.time, sc.coins))
+            elif treasure.kind is Loot.PEACH:
+                s.lives += 1
+                s.events.append("extra life")
+            elif s.charms < ic.charms_max:
+                s.charms += 1
+            else:
+                self._add_score(sc.treasure_spare)
+                s.bursts.append(Burst("points", x, y, s.time, sc.treasure_spare))
+
+    def _read_books(self) -> None:
+        """Touching a book Mei Lee has not read yet opens the next page of the chronicle."""
+        s, p = self.state, self.state.player
+        if p.mode is Mode.DOWN:
+            return
+        box = p.body.box()
+        for col, row in self.books[s.room]:
+            if (col, row) in s.read[s.room]:
+                continue
+            if overlaps(box, (col * TILE + 1, (row - 1) * TILE, col * TILE + TILE - 1, (row + 1) * TILE)):
+                s.read[s.room].add((col, row))
+                s.reading, s.pages_read = s.pages_read, s.pages_read + 1
+                self._add_score(self.cfg.score.book)
+                s.events.append("book")
+                return
+
     # ------------------------------------------------------------- hazards
     def _hazard_boxes(self, body: Body) -> bool:
         """Whether spikes, flames or blades touch the body."""
@@ -580,6 +782,8 @@ class Game:
             body.facing = 1 if s.player.body.x >= body.x else -1
             enemy = Enemy(self._ident, kind, body, self._max_hp(kind))
             enemy.throw_timer = self.cfg.enemies.warden_throw_every
+            enemy.barrel_timer = self.cfg.enemies.golem_barrel_every / 2
+            enemy.leap_timer = self.cfg.enemies.golem_leap_every / 2
             s.enemies.append(enemy)
             s.events.append("enemy")
 
@@ -612,6 +816,8 @@ class Game:
         b = enemy.body
         enemy.anim += dt
         enemy.cooldown = max(0.0, enemy.cooldown - dt)
+        enemy.leap_timer = max(0.0, enemy.leap_timer - dt)
+        enemy.barrel_timer = max(0.0, enemy.barrel_timer - dt)
         if enemy.mode in (Mode.DOWN, Mode.STAGGER, Mode.WINDUP, Mode.STRIKE):
             enemy.timer -= dt
             b.vx = b.vx * max(0.0, 1.0 - FRICTION * dt) if enemy.mode is Mode.STAGGER else 0.0
@@ -619,7 +825,13 @@ class Game:
             if enemy.timer > 0:
                 return
             if enemy.mode is Mode.WINDUP:
-                self._enemy_strike(enemy)
+                if enemy.action == "leap":
+                    self._golem_leap(enemy)
+                    return
+                if enemy.action == "barrel":
+                    self._golem_release(enemy)
+                else:
+                    self._enemy_strike(enemy)
                 enemy.mode, enemy.timer, enemy.anim = Mode.STRIKE, STRIKE_SHOW_TIME, 0.0
                 return
             if enemy.mode is Mode.DOWN:
@@ -632,10 +844,17 @@ class Game:
             return
         if enemy.mode is Mode.CLIMB:
             self._enemy_climb(enemy, dt)
+        elif enemy.mode is Mode.AIR:                      # a Golem's leap: it keeps its sideways speed
+            b.vx = enemy.leap_vx
+            result = self._physics(b, dt, self.enemy_view)
+            if result.landed or b.grounded:
+                self._golem_lands(enemy)
         else:
             if b.grounded:
                 if enemy.kind is Kind.WARDEN:
                     self._warden_think(enemy, dt)
+                elif enemy.kind is Kind.GOLEM:
+                    self._golem_think(enemy)
                 else:
                     self._fighter_think(enemy)
             else:
@@ -645,13 +864,15 @@ class Game:
             enemy.mode, enemy.timer, enemy.anim, b.vx = Mode.DOWN, self.cfg.enemies.down_time, 0.0, 0.0
             self.state.events.append("knockdown")
 
-    def _walk(self, enemy: Enemy, direction: int, speed: float) -> None:
-        """Walk on, but never off a ledge or into spikes."""
+    def _walk(self, enemy: Enemy, direction: int, speed: float, drop: bool = False) -> None:
+        """Walk on, but never into spikes or a wall, nor off a ledge unless ``drop``."""
         b, view = enemy.body, self.enemy_view
         b.facing = direction
         probe = math.floor((b.x + direction * (b.half_width + 1)) / TILE)
         row = round(b.y / TILE)
-        if not supports(view, probe, row) or view.kind(probe, row - 1) is Tile.SPIKES:
+        head = math.floor((b.top + EPS) / TILE)
+        if ((not drop and not supports(view, probe, row)) or view.kind(probe, row - 1) is Tile.SPIKES
+                or any(is_solid(view, probe, r) for r in range(head, row))):
             b.vx, enemy.mode = 0.0, Mode.STAND
         else:
             b.vx, enemy.mode = direction * speed, Mode.RUN
@@ -671,7 +892,7 @@ class Game:
         e = self.cfg.enemies
         b.facing = 1 if dx >= 0 else -1
         b.vx = 0.0
-        enemy.mode, enemy.anim = Mode.WINDUP, 0.0
+        enemy.mode, enemy.anim, enemy.action = Mode.WINDUP, 0.0, "punch"
         enemy.timer = {Kind.CROW: e.crow_windup, Kind.GOLEM: e.golem_windup, Kind.WARDEN: e.warden_windup}[enemy.kind]
         return True
 
@@ -703,6 +924,111 @@ class Game:
             self._walk(enemy, 1 if dx > 0 else -1, speed)
         else:
             b.vx, enemy.mode = 0.0, Mode.STAND
+
+    def _golem_think(self, enemy: Enemy) -> None:
+        """Close in; leap to Mei Lee's floor or over what is in the way; drop down to her; roll barrels at her."""
+        b, pb, e, view = enemy.body, self.state.player.body, self.cfg.enemies, self.enemy_view
+        dx, rise = pb.x - b.x, b.y - pb.y
+        direction = 1 if dx > 0 else -1
+        if abs(rise) <= SAME_LEVEL:
+            if self._try_windup(enemy):
+                return
+            if (enemy.barrel_timer <= 0 < e.golem_barrel_every and abs(dx) > BARREL_RANGE
+                    and self.player_vulnerable() and self._room_for_barrel(enemy, direction)):
+                b.facing, b.vx = direction, 0.0
+                self._begin(enemy, "barrel", e.golem_heave)
+                enemy.barrel_timer = e.golem_barrel_every
+                return
+            if abs(dx) <= b.half_width + pb.half_width + 4:
+                b.facing, b.vx, enemy.mode = direction, 0.0, Mode.STAND
+                return
+            ahead = math.floor((b.x + direction * (b.half_width + 1)) / TILE)
+            row = round(b.y / TILE) - 1
+            if view.kind(ahead, row) is Tile.BARREL and enemy.barrel_timer <= 0:
+                self._roll_barrel(ahead, row, direction, hostile=True)      # a standing barrel: send it at her
+                enemy.barrel_timer = e.golem_barrel_every
+                b.facing, b.vx = direction, 0.0
+                enemy.mode, enemy.timer, enemy.anim, enemy.action = Mode.STRIKE, STRIKE_SHOW_TIME * 2, 0.0, "barrel"
+                return
+            if is_solid(view, ahead, row) and enemy.leap_timer <= 0 and self._headroom(b):
+                b.facing = direction                                    # over the crate or step in the way
+                self._begin(enemy, "leap", e.golem_crouch)
+                return
+            self._walk(enemy, direction, e.golem_speed)
+            return
+        reach = e.golem_jump ** 2 / (2 * self.cfg.player.gravity) - 4
+        if 0 < rise <= reach and abs(dx) <= 80 and enemy.leap_timer <= 0 and self._headroom(b):
+            b.facing, b.vx = direction, 0.0                             # up to her floor
+            self._begin(enemy, "leap", e.golem_crouch)
+            return
+        if abs(dx) > 4:
+            self._walk(enemy, direction, e.golem_speed, drop=rise < 0)    # down to her floor
+        else:
+            b.vx, enemy.mode = 0.0, Mode.STAND
+
+    def _begin(self, enemy: Enemy, action: str, time: float) -> None:
+        enemy.mode, enemy.action, enemy.timer, enemy.anim = Mode.WINDUP, action, time, 0.0
+        enemy.body.vx = 0.0
+
+    def _headroom(self, b: Body) -> bool:
+        """Nothing solid over a Golem's head for the height of its leap."""
+        top = math.floor((b.top - EPS) / TILE)
+        rise = math.ceil(self.cfg.enemies.golem_jump ** 2 / (2 * self.cfg.player.gravity) / TILE)
+        return not any(is_solid(self.enemy_view, c, r) for c in b.columns() for r in range(top - rise, top + 1))
+
+    def _room_for_barrel(self, enemy: Enemy, direction: int) -> bool:
+        b = enemy.body
+        col = math.floor((b.x + direction * (b.half_width + 2 * BARREL_HALF + 1)) / TILE)
+        row = round(b.y / TILE) - 1
+        return not is_solid(self.enemy_view, col, row) and supports(self.enemy_view, col, row + 1)
+
+    def _golem_leap(self, enemy: Enemy) -> None:
+        """Spring toward Mei Lee: up to her floor if she is above, over the obstacle if not."""
+        b, pb, e, g = enemy.body, self.state.player.body, self.cfg.enemies, self.cfg.player.gravity
+        rise = max(0.0, b.y - pb.y)
+        apex = e.golem_jump ** 2 / (2 * g)
+        flight = e.golem_jump / g + math.sqrt(max(0.0, 2 * (apex - min(rise, apex)) / g))
+        dx = pb.x - b.x
+        vx = max(-e.golem_leap_speed, min(e.golem_leap_speed, dx / flight))
+        if abs(vx) < e.golem_speed:
+            vx = math.copysign(e.golem_speed, dx or b.facing)
+        b.vx, b.vy, b.grounded, b.apex = vx, -e.golem_jump, False, b.y
+        b.facing = 1 if vx > 0 else -1
+        enemy.leap_vx = vx
+        enemy.mode, enemy.anim, enemy.action = Mode.AIR, 0.0, ""
+        enemy.leap_timer = e.golem_leap_every
+        self.state.events.append("leap")
+
+    def _golem_lands(self, enemy: Enemy) -> None:
+        """The ground shakes: Mei Lee close by on the same floor is thrown off her feet, or crushed."""
+        s, b, pb, e = self.state, enemy.body, self.state.player.body, self.cfg.enemies
+        enemy.mode, enemy.anim, b.vx = Mode.STAND, 0.0, 0.0
+        s.shake = SHAKE_TIME
+        s.events.append("quake")
+        if not self.player_vulnerable() or not pb.grounded or abs(pb.y - b.y) > SAME_LEVEL:
+            return
+        if overlaps(b.box(), pb.box()):
+            self._hurt_player(b.x, "crushed")
+        elif abs(pb.x - b.x) <= e.quake_reach:
+            self._stumble_player(b.x)
+
+    def _stumble_player(self, source_x: float) -> None:
+        """Thrown off her feet for a moment, without losing a life."""
+        p, b = self.state.player, self.state.player.body
+        self._set_height(self.cfg.player.height)
+        p.mode, p.timer, p.anim = Mode.DOWN, self.cfg.enemies.quake_stun, 0.0
+        b.vx = (1 if b.x >= source_x else -1) * self.cfg.combat.knockback * 0.6
+        self.state.events.append("stumble")
+
+    def _golem_release(self, enemy: Enemy) -> None:
+        """Roll the barrel held overhead at Mei Lee."""
+        b, e = enemy.body, self.cfg.enemies
+        if not self._room_for_barrel(enemy, b.facing):
+            return
+        x = b.x + b.facing * (b.half_width + BARREL_HALF + 1)
+        body = barrel_body(x, b.y, b.facing, e.golem_barrel_speed)
+        self.state.barrels.append(RollingBarrel(body, self.cfg.items.barrel_time, hostile=True))
+        self.state.events.append("roll")
 
     def _segment(self, col: int, row: int) -> tuple[int, int]:
         """Top and bottom rows of the ladder through (col, row)."""
@@ -810,8 +1136,9 @@ class Game:
     # --------------------------------------------------------------- rooms
     def _build_views(self) -> None:
         s = self.state
-        self.view = RoomView(self.room, s.collected[s.room], s.open_groups)
-        self.enemy_view = RoomView(self.room, s.collected[s.room], s.open_groups, sealed=True)
+        cleared = s.cleared[s.room]
+        self.view = RoomView(self.room, s.collected[s.room], s.open_groups, cleared=cleared)
+        self.enemy_view = RoomView(self.room, s.collected[s.room], s.open_groups, sealed=True, cleared=cleared)
 
     def _enter_room(self) -> None:
         s, e = self.state, self.cfg.enemies
@@ -819,6 +1146,8 @@ class Game:
         s.room_time = 0.0
         s.enemies.clear()
         s.discs.clear()
+        s.barrels.clear()
+        s.bursts.clear()
         self._build_views()
         room = self.room
         s.blades = [Blade(ladder_x(c), r * TILE + TILE / 2, self.cfg.hazards.blade_speed)

@@ -1,0 +1,65 @@
+; The chronicle of the Jade Peak, one page per book on a lectern. Pages are
+; shown in the order Mei Lee finds the books, whichever room they are in, so
+; each page should make sense on its own. '#' starts a page and is its
+; heading; blank lines end a paragraph. Keep a page to about 60 words.
+
+# The First Page
+
+The monastery was raised by the nun Lan Yue, who carried its first stone up
+the mountain on her back. She cut the seals from green jade so that no gate
+would ever open to a heart in a hurry.
+
+# The Second Page
+
+Every gate answers to a set of halls. Gather every seal in those halls, and
+somewhere on the mountain a gate will hear it and swing open. Look at the
+map to see which ways are still barred.
+
+# The Third Page
+
+The Golems were shaped from the mountain's own stone to guard the deep
+halls. They never climb a ladder, but they leap, and the ground shakes where
+they land: be in the air when it does. They strike low, so ducking will not
+save you.
+
+# The Fourth Page
+
+The Crows came over the high passes in the year of the long frost. They are
+quick on a ladder and swing their staves high. A fighter who ducks lets the
+staff whistle over her head.
+
+# The Fifth Page
+
+Brother Hu kept the rice wine in barrels by the storehouse. When thieves
+broke in one night, he sent a barrel rolling down the passage and it bowled
+them over like skittles. The abbot frowned, and then he laughed.
+
+# The Sixth Page
+
+The nuns of the shrine fold charms of yellow paper and brush them with red
+ink. A charm carried close takes one blow meant for its bearer, and then
+crumbles to dust. Some were packed away in the storerooms long ago.
+
+# The Seventh Page
+
+The hermit's peaches are said to lengthen a life. He leaves them in odd
+corners of the mountain and packs a few into crates, for he says a gift
+should be found, not given.
+
+# The Eighth Page
+
+The great bell was cast from the bronze of a thousand temple lamps. While it
+rings, the seals keep their light. When it falls silent, the mountain
+forgets who kept it.
+
+# The Ninth Page
+
+The Warden came alone. His armour is bronze and his blades are rings that
+fly high, then low. Count them. Duck the high one, leap the low one, and
+close in while he reaches for the next.
+
+# The Last Page
+
+Whoever reads this has climbed far, and the summit is near. Remember the
+hermit's words: the strongest blow is the one you are calm enough to wait
+for.

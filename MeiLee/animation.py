@@ -91,7 +91,9 @@ def enemy_pose(enemy: Enemy, time: float = 0.0) -> Pose:
         case Mode.CLIMB:
             return Pose("climb", int(enemy.anim / CLIMB_FRAME_TIME) % CLIMB_FRAMES, f)
         case Mode.WINDUP:
-            return Pose("windup", 0, f)
+            return Pose({"leap": "crouch", "barrel": "heave"}.get(enemy.action, "windup"), 0, f)
+        case Mode.AIR:
+            return Pose("leap" if b.vy < -RISE_SPEED else "fall", 0, f)
         case Mode.STRIKE:
             if enemy.kind is Kind.WARDEN and enemy.throws and enemy.timer > 0.15:
                 return Pose("throw", 0 if enemy.anim < THROW_COCK else 1, f)

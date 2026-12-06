@@ -52,6 +52,10 @@ quarry and the hermit's hollow. Every room hides jade seals. When a room has
 given up all its seals, it helps open a gate somewhere on the mountain, and
 the way climbs on.
 
+The mountain is alive around her: clouds drift past, birds cross the sky,
+far-off volcanoes smoke, snow falls on the peaks and bats flit across the
+moon.
+
 ![A flying kick at a Crow by the Mountain Gate](docs/images/mountain_gate.png)
 
 ![Leaping up the rice terraces while a Golem stomps below](docs/images/terraces.png)
@@ -98,20 +102,51 @@ And at the top, under the moon, the Warden.
   </tr>
   <tr>
     <td valign="top"><b>Crows</b> are quick, masked fighters, thieves and hired hands from the high passes. They carry long staves, follow Mei Lee up and down ladders and swing high: duck under the swing.</td>
-    <td valign="top"><b>Golems</b> are the monastery's stone guardians, slow and strong. They stay on their own floor and punch low, so ducking will not save her: hit first or keep away.</td>
+    <td valign="top"><b>Golems</b> are the monastery's stone guardians, half as tall again as Mei Lee. They punch low, so ducking will not save her. They leap up to her floor or drop down to it, and the ground shakes where they land. They heave barrels to roll at her too.</td>
     <td valign="top"><b>The Warden</b> waits on the summit in bronze armour and throws ring blades, high and low in turn. Duck the high ones, jump the low ones, then close in.</td>
   </tr>
 </table>
 
+![A Golem heaves a barrel to roll at Mei Lee in the Monks' Dormitory](docs/images/golem.png)
+
+When a Golem crouches, it is about to leap: be in the air when it lands, or
+the quake throws her off her feet. When it lifts a barrel overhead, jump the
+barrel as it comes, or meet it with a kick and send it rolling straight back.
+
 And the mountain itself: spikes, flame vents that burn in turn, and sliding
 blades. Foes who blunder into them fall too.
+
+## Things to find
+
+![A flying kick sends two barrels rolling through the Rice Storehouse](docs/images/storehouse.png)
+
+The monks left plenty behind when they fled.
+
+* **Crates** stand in the storerooms, on the ferry landing and in the
+  courtyards. Mei Lee can climb onto them, and a punch or a kick smashes
+  one. Some hold a string of coins, a paper charm or even a peach.
+* **Barrels** roll. Strike one and it trundles off the way she hit it,
+  drops off ledges and bowls over every Crow and Golem in its path, then
+  bursts against the next wall. A barrel that hits another barrel sets that
+  one rolling too. Even the Warden feels it.
+* **Paper charms** from the shrine each take one blow for her. She can carry
+  three; they show beside her lives.
+* **Peaches** of long life give her an extra life. The hermit hides them in
+  odd corners.
+* **Books** lie open on lecterns in the halls. Each holds a page of the
+  monastery's chronicle, ten pages in all, in the order she finds them: the
+  mountain's history and a few useful secrets. The game waits while she
+  reads, and fire takes her back to the climb.
+
+![The first page of the chronicle](docs/images/page.png)
 
 ## How to play
 
 * Mei Lee runs, jumps (and steers in the air), climbs ladders and vines, and
   ducks.
 * Fire while standing is a punch. Fire while moving or in the air is a
-  flying kick: twice as strong, and it carries her forward.
+  flying kick: twice as strong, and it carries her forward. Both smash
+  crates and send barrels rolling.
 * Every blow that lands on her costs a life, and so does a long fall. An
   extra life comes every 5000 points.
 
@@ -129,7 +164,8 @@ blades. Foes who blunder into them fall too.
 
 Hold M or Tab, or pause, to see the map: the rooms found so far in their
 own colours, their unexplored neighbours as question marks, dots for the
-seals still to find, and in red the ways a gate still bars.
+seals still to find, and in red the ways a gate still bars. It also counts
+the pages of the chronicle she has read.
 
 ## Playing
 

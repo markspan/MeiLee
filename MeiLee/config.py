@@ -54,6 +54,23 @@ class ScreenConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class BackdropConfig:
+    """Life in the backdrops: clouds, birds, smoke, snow, stars and motes."""
+
+    animate: bool = param(True, "Let clouds drift, birds fly, smoke rise and snow fall behind the rooms.")
+    cloud_speed: float = param(2.5, "Drift of the nearest clouds; farther ones are slower.", "px/s")
+    bird_every: float = param(12.0, "Time between flocks of birds (bats at night); 0 for none.", "s")
+    bird_speed: float = param(24.0, "Flying speed of the birds.", "px/s")
+    flap_rate: float = param(3.0, "Wing beats per second.", "Hz")
+    volcano_chance: float = param(0.3, "Share of open-air rooms with a smoking volcano on the horizon.", "0-1")
+    smoke_rise: float = param(5.0, "How fast volcano smoke rises.", "px/s")
+    smoke_life: float = param(10.0, "How long a puff of smoke lasts.", "s")
+    snow_speed: float = param(14.0, "Falling speed of snowflakes.", "px/s")
+    shooting_star_every: float = param(12.0, "Time between shooting stars on clear nights; 0 for none.", "s")
+    motes: int = param(36, "Glowing specks drifting in each cave or temple hall.", "motes")
+
+
+@dataclass(frozen=True, slots=True)
 class GameConfig:
     """The run as a whole."""
 
@@ -111,11 +128,20 @@ class EnemyConfig:
     crow_reach: int = param(18, "Reach of the Crow's staff beyond its body.", "px")
     crow_cooldown: float = param(1.1, "Time between a Crow's strikes.", "s")
     golem_speed: float = param(40.0, "Golem walking speed.", "px/s")
-    golem_hp: int = param(4, "Damage that knocks a Golem down.", "hits")
-    golem_entry: float = param(7.0, "Time after entering a room before a Golem appears.", "s")
+    golem_hp: int = param(6, "Damage that knocks a Golem down.", "hits")
+    golem_entry: float = param(4.0, "Time after entering a room before a Golem appears.", "s")
     golem_windup: float = param(0.45, "Golem's wind-up before its punch lands.", "s")
-    golem_reach: int = param(18, "Reach of a Golem's punch beyond its body.", "px")
+    golem_reach: int = param(22, "Reach of a Golem's punch beyond its body.", "px")
     golem_cooldown: float = param(1.5, "Time between a Golem's punches.", "s")
+    golem_jump: float = param(270.0, "Upward speed of a Golem's leap.", "px/s")
+    golem_leap_speed: float = param(90.0, "Fastest sideways speed of a Golem's leap.", "px/s")
+    golem_leap_every: float = param(2.5, "Time between a Golem's leaps.", "s")
+    golem_crouch: float = param(0.4, "Time a Golem crouches before it leaps.", "s")
+    quake_reach: int = param(48, "A Golem landing near Mei Lee on the same floor throws her off her feet.", "px")
+    quake_stun: float = param(0.6, "How long a Golem's landing keeps Mei Lee down (it costs no life).", "s")
+    golem_barrel_every: float = param(4.0, "Time between barrels a Golem rolls at Mei Lee; 0 for none.", "s")
+    golem_heave: float = param(0.6, "Time a Golem holds a barrel overhead before it rolls it.", "s")
+    golem_barrel_speed: float = param(95.0, "Rolling speed of a Golem's barrel.", "px/s")
     down_time: float = param(3.0, "Time a knocked-down Crow or Golem stays down.", "s")
     stagger_time: float = param(0.25, "Time an enemy reels after a hit that does not floor it.", "s")
     warden_hp: int = param(12, "Damage that defeats the Warden.", "hits")
@@ -139,6 +165,21 @@ class HazardConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class ItemConfig:
+    """Crates, barrels, books and the treasures they hold."""
+
+    barrel_speed: float = param(140.0, "Rolling speed of a barrel Mei Lee has knocked over.", "px/s")
+    barrel_time: float = param(5.0, "A rolling barrel bursts after this long if nothing stops it first.", "s")
+    barrel_damage: int = param(3, "Damage a rolling barrel does to the Warden (Crows and Golems go down).", "hits")
+    coin_chance: float = param(0.45, "Chance that a crate holds a string of coins.", "0-1")
+    charm_chance: float = param(0.15, "Chance that a crate holds a paper charm.", "0-1")
+    peach_chance: float = param(0.06, "Chance that a crate holds a peach of long life.", "0-1")
+    charms_max: int = param(3, "Most paper charms Mei Lee can carry.", "charms")
+    charm_grace: float = param(1.2, "Grace time after a charm has taken a blow for her.", "s")
+    treasure_pop: float = param(110.0, "Upward speed of a treasure springing out of a crate.", "px/s")
+
+
+@dataclass(frozen=True, slots=True)
 class ScoreConfig:
     """Points."""
 
@@ -148,6 +189,10 @@ class ScoreConfig:
     golem_down: int = param(500, "Points for knocking a Golem down.", "points")
     warden_down: int = param(5000, "Points for defeating the Warden.", "points")
     gate: int = param(500, "Points when a set of gates opens.", "points")
+    crate: int = param(50, "Points for smashing a crate.", "points")
+    coins: int = param(200, "Points for a string of coins.", "points")
+    book: int = param(250, "Points for reading a page of the chronicle.", "points")
+    treasure_spare: int = param(300, "Points for a charm found while carrying the most there are.", "points")
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,11 +224,13 @@ class Config:
 
     timing: TimingConfig = section(TimingConfig)
     screen: ScreenConfig = section(ScreenConfig)
+    backdrop: BackdropConfig = section(BackdropConfig)
     game: GameConfig = section(GameConfig)
     player: PlayerConfig = section(PlayerConfig)
     combat: CombatConfig = section(CombatConfig)
     enemies: EnemyConfig = section(EnemyConfig)
     hazards: HazardConfig = section(HazardConfig)
+    items: ItemConfig = section(ItemConfig)
     score: ScoreConfig = section(ScoreConfig)
     audio: AudioConfig = section(AudioConfig)
     controls: ControlsConfig = section(ControlsConfig)

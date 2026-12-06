@@ -1,11 +1,13 @@
 """Scenery: backdrops, tiles and hazards, drawn by code at any level of detail.
 
 ``detail`` is pixels per world unit (a tile is 8 units). Each room theme has
-a :class:`Palette`; :func:`backdrop` paints the sky, mountains, cave walls or
-temple halls behind a room, :class:`TileArt` draws the tiles of one theme,
-and :func:`render_static` assembles the parts of a room that never change.
-Seals, flames, blades and gates are drawn every frame by the renderer with
-the functions at the end of this module.
+a :class:`Palette`; :func:`backdrop_layers` paints the sky, mountains, cave
+walls or temple halls behind a room in :class:`Layers` (so clouds and smoke
+can move between them, see :mod:`MeiLee.ambience`), :class:`TileArt` draws
+the tiles of one theme, :func:`paint_tiles` lays out a room's tiles on a
+clear layer, and :func:`render_static` flattens it all into one still
+picture. Seals, flames, blades and gates are drawn every frame by the
+renderer with the functions at the end of this module.
 """
 
 from __future__ import annotations
@@ -113,13 +115,52 @@ def _ridge(w: int, base: float, rough: float, rng: random.Random, step: int) -> 
 
 # ------------------------------------------------------------------ backdrops
 SOFT_SHRINK = 4          # soft layers (gradients, glows, textures) are painted this much smaller
+VOLCANO_GLOW = (255, 120, 60)
 
 
-def backdrop(theme: str, w: int, h: int, seed: int, detail: int) -> pygame.Surface:
-    """The painted background of a room (or a title screen).
+@dataclass(frozen=True, slots=True)
+class Layers:
+    """A backdrop painted in layers, and what its moving parts need to know (positions in pixels).
+
+    ``sky`` is opaque. ``land`` (open-air themes only) is clear where the sky
+    shows and holds the mountains and their haze, which pass in front of the
+    clouds and the smoke.
+    """
+
+    sky: pygame.Surface
+    land: pygame.Surface | None = None
+    clouds: tuple[tuple[pygame.Surface, float, float], ...] = ()   # sprite, left, top
+    crater: tuple[float, float] | None = None                      # mouth of a smoking volcano
+    windows: tuple[pygame.Rect, ...] = ()                          # lit paper windows of a hall
+    crystals: tuple[tuple[float, float], ...] = ()                 # glowing crystals in a cave
+
+    def still(self) -> pygame.Surface:
+        """The layers flattened into one picture, the clouds where they start."""
+        surface = self.sky.copy()
+        for sprite, x, y in self.clouds:
+            surface.blit(sprite, (x, y))
+        if self.land is not None:
+            surface.blit(self.land, (0, 0))
+        return surface
+
+
+def room_seed(room: Room) -> int:
+    """The seed a room's backdrop is painted (and animated) with."""
+    return sum(map(ord, room.key)) * 31
+
+
+def backdrop(theme: str, w: int, h: int, seed: int, detail: int, volcano_chance: float = 0.0) -> pygame.Surface:
+    """The painted background of a room (or a title screen) as one still picture."""
+    return backdrop_layers(theme, w, h, seed, detail, volcano_chance).still()
+
+
+def backdrop_layers(theme: str, w: int, h: int, seed: int, detail: int, volcano_chance: float = 0.0) -> Layers:
+    """The painted background of a room (or a title screen), in layers.
 
     Soft light and texture are painted small and smoothed up; the crisp shapes
     (sun and moon, mountains, stars, pillars, windows) are drawn full size.
+    ``volcano_chance`` is the chance that an open-air backdrop has a smoking
+    volcano among its far mountains (the seed decides).
     """
     p = PALETTES[theme]
     nrng = np.random.default_rng(seed)
@@ -149,12 +190,13 @@ def backdrop(theme: str, w: int, h: int, seed: int, detail: int) -> pygame.Surfa
             pygame.draw.circle(surface, shade(p.light, 0.86), (cx + radius * 0.35, cy - radius * 0.2), radius * 0.3)
             pygame.draw.circle(surface, shade(p.light, 0.9), (cx - radius * 0.3, cy + radius * 0.35), radius * 0.2)
     if p.kind == "sky":
-        _sky_scenery(surface, p, rng, detail)
-    elif p.kind == "cave":
-        _cave_scenery(surface, p, rng, detail, _crystal_spots(w, h, seed))
-    else:
-        _hall_scenery(surface, p, rng, detail)
-    return surface
+        volcano = random.Random(seed * 7 + 3)
+        return _sky_layers(surface, p, rng, detail, volcano if volcano.random() < volcano_chance else None)
+    if p.kind == "cave":
+        crystals = _crystal_spots(w, h, seed)
+        _cave_scenery(surface, p, rng, detail, crystals)
+        return Layers(surface, crystals=tuple(crystals))
+    return Layers(surface, windows=tuple(_hall_scenery(surface, p, rng, detail)))
 
 
 def _crystal_spots(w: int, h: int, seed: int) -> list[tuple[float, float]]:
@@ -173,36 +215,89 @@ def _sky_glow(rgb: np.ndarray, p: Palette, rng: random.Random, d: float) -> tupl
     return cx, cy, (0.16 if p.stars else 0.2) * 40 * d
 
 
-def _sky_scenery(surface: pygame.Surface, p: Palette, rng: random.Random, d: int) -> None:
-    w, h = surface.get_size()
+def _sky_layers(sky: pygame.Surface, p: Palette, rng: random.Random, d: int,
+                volcano: random.Random | None) -> Layers:
+    """Stars or clouds on the sky; mountains, haze and pines on a clear land layer in front."""
+    w, h = sky.get_size()
+    clouds = []
     if p.stars:
         for _ in range(int(w * h / (900 * d))):
             x, y = rng.randrange(w), rng.randrange(int(h * 0.7))
             size = rng.choice((1, 1, 1, 2)) * max(1, d // 2)
-            surface.fill(mix(p.light, (255, 255, 255), rng.random()), (x, y, size, size))
+            sky.fill(mix(p.light, (255, 255, 255), rng.random()), (x, y, size, size))
             if size > 1 and rng.random() < 0.15:
                 c = shade(p.light, 0.7)
-                surface.fill(c, (x - 2 * size, y + size // 2, 5 * size, max(1, size // 2)))
-                surface.fill(c, (x + size // 2, y - 2 * size, max(1, size // 2), 5 * size))
+                sky.fill(c, (x - 2 * size, y + size // 2, 5 * size, max(1, size // 2)))
+                sky.fill(c, (x + size // 2, y - 2 * size, max(1, size // 2), 5 * size))
     else:
         for _ in range(5):
-            _cloud(surface, rng.uniform(0, w), rng.uniform(0.06, 0.34) * h, rng.uniform(16, 34) * d, p, rng)
+            x, y, size = rng.uniform(0, w), rng.uniform(0.06, 0.34) * h, rng.uniform(16, 34) * d
+            clouds.append((_cloud(size, p, rng), x - size * 1.5, y - size * 0.7))
+    land = pygame.Surface((w, h), pygame.SRCALPHA)
+    crater = None
     layers = 3
     for k in range(layers):
         depth = k / (layers - 1)
         colour = mix(mix(p.far, p.near, depth), p.bottom, 0.35 * (1 - depth))
         base = h * (0.46 + 0.17 * k)
         ridge = _ridge(w, base, h * (0.16 - 0.04 * k), rng, 4 * d)
-        pygame.draw.polygon(surface, colour, [(0, h), *ridge, (w, h)])
-        lit = mix(colour, (250, 252, 255) if p.cap_kind == "snow" else p.light, 0.55 if p.cap_kind == "snow" else 0.2)
-        pygame.draw.lines(surface, lit, False, ridge, max(1, d // 2) * (2 if p.cap_kind == "snow" else 1))
-        _haze(surface, int(min(y for _, y in ridge)), h, p.bottom, 0.5 - 0.15 * k)
+        pygame.draw.polygon(land, colour, [(0, h), *ridge, (w, h)])
+        snowy = p.cap_kind == "snow"
+        lit = mix(colour, (250, 252, 255) if snowy else p.light, 0.55 if snowy else 0.2)
+        pygame.draw.lines(land, lit, False, ridge, max(1, d // 2) * (2 if snowy else 1))
+        top = min(y for _, y in ridge)
+        if k == 0 and volcano is not None:
+            crater = _volcano(sky, land, ridge, colour, lit, p, volcano, d)
+            top = min(top, crater[1])
+        _haze(land, int(top), h, p.bottom, 0.5 - 0.15 * k)
         if k == layers - 1 and p.cap_kind in ("grass", "snow"):
-            _pines(surface, ridge, shade(colour, 0.8), rng, d)
-    if p.snowfall:
-        for _ in range(int(w * h / (700 * d))):
-            x, y = rng.randrange(w), rng.randrange(h)
-            surface.fill((245, 248, 255), (x, y, max(1, d // 2), max(1, d // 2)))
+            _pines(land, ridge, shade(colour, 0.8), rng, d)
+    return Layers(sky, land, tuple(clouds), crater)
+
+
+def _height_at(ridge: list[tuple[float, float]], x: float) -> float:
+    """The skyline's height at ``x``."""
+    for (x0, y0), (x1, y1) in zip(ridge, ridge[1:], strict=False):
+        if x0 <= x <= x1:
+            return y0 + (y1 - y0) * (x - x0) / max(x1 - x0, 1e-9)
+    return ridge[-1][1]
+
+
+def _volcano(sky: pygame.Surface, land: pygame.Surface, ridge: list[tuple[float, float]], colour: Colour,
+             lit: Colour, p: Palette, rng: random.Random, d: int) -> tuple[float, float]:
+    """A cone with a crater among the far mountains; returns the crater's mouth.
+
+    At dusk and at night the crater glows; the glow goes on the sky, so the
+    cone hides its lower half.
+    """
+    w, h = land.get_size()
+    cx = rng.uniform(0.2, 0.8) * w
+    height = rng.uniform(26, 36) * d
+    top = _height_at(ridge, cx) - height * 0.75
+    half = rng.uniform(1.6, 2.1) * height
+    mouth = rng.uniform(3.0, 4.5) * d
+    flank = []
+    for i in range(13):
+        s = i / 12
+        flank.append((mouth + (half - mouth) * s, top + height * (1 - (1 - s) ** 2) + rng.uniform(-0.6, 0.6) * d))
+    sx, sy = flank[-1]
+    flank += [(sx + (h - sy) * 3 * j / 8, sy + (h - sy) * j / 8) for j in range(1, 9)]   # a gentle foot
+    left = [(cx - dx, y) for dx, y in reversed(flank)]
+    right = [(cx + dx, y) for dx, y in flank]
+    dip = top + mouth * 0.4
+    if sum(p.top) < 250:                                    # a dark sky (dusk or night): the crater glows
+        size = round(14 * d)
+        ys, xs = np.mgrid[0:2 * size, 0:2 * size]
+        falloff = np.exp(-(((xs - size) ** 2 + (ys - size) ** 2) / size ** 2) * 4.0)[..., None]
+        halo = _surface_from((np.array(shade(VOLCANO_GLOW, 0.5), np.float32) * falloff).astype(np.uint8))
+        sky.blit(halo, (cx - size, top - size), special_flags=pygame.BLEND_RGB_ADD)
+    pygame.draw.polygon(land, colour, [*left, (cx - mouth * 0.45, dip), (cx + mouth * 0.45, dip), *right])
+    width = max(1, d // 2)
+    for side in (left, right):                              # outline only where the cone stands above the range
+        for a, b in zip(side, side[1:], strict=False):
+            if max(a[1], b[1]) < _height_at(ridge, (a[0] + b[0]) / 2):
+                pygame.draw.line(land, lit, a, b, width)
+    return cx, top + mouth * 0.2
 
 
 def _haze(surface: pygame.Surface, top: int, bottom: int, colour: Colour, strength: float) -> None:
@@ -218,7 +313,8 @@ def _haze(surface: pygame.Surface, top: int, bottom: int, colour: Colour, streng
     surface.blit(layer, (0, top))
 
 
-def _cloud(surface: pygame.Surface, x: float, y: float, size: float, p: Palette, rng: random.Random) -> None:
+def _cloud(size: float, p: Palette, rng: random.Random) -> pygame.Surface:
+    """A cloud of overlapping puffs, lit from above, on a clear sprite 3 x 1.4 ``size`` big."""
     layer = pygame.Surface((int(size * 3), int(size * 1.4)), pygame.SRCALPHA)
     lit, dark = mix(p.light, (255, 255, 255), 0.5), mix(p.bottom, p.top, 0.25)
     for _ in range(9):
@@ -226,7 +322,7 @@ def _cloud(surface: pygame.Surface, x: float, y: float, size: float, p: Palette,
         cx, cy = rng.uniform(rx, size * 3 - rx), rng.uniform(size * 0.5, size * 0.9)
         pygame.draw.ellipse(layer, (*dark, 110), (cx - rx, cy - ry + size * 0.08, 2 * rx, 2 * ry))
         pygame.draw.ellipse(layer, (*lit, 150), (cx - rx, cy - ry, 2 * rx, 2 * ry * 0.9))
-    surface.blit(layer, (x - size * 1.5, y - size * 0.7))
+    return layer
 
 
 def _pines(surface: pygame.Surface, ridge: list[tuple[float, float]], colour: Colour, rng: random.Random,
@@ -268,15 +364,18 @@ def _cave_scenery(surface: pygame.Surface, p: Palette, rng: random.Random, d: in
             pygame.draw.line(surface, mix(p.light, (255, 255, 255), 0.5), (cx, cy), tip, max(1, d // 2))
 
 
-def _hall_scenery(surface: pygame.Surface, p: Palette, rng: random.Random, d: int) -> None:
+def _hall_scenery(surface: pygame.Surface, p: Palette, rng: random.Random, d: int) -> list[pygame.Rect]:
+    """Pillars, beams, banners and lit paper windows; returns the windows."""
     w, h = surface.get_size()
     bay = 40 * d
     beam = shade(p.far, 0.9)
+    windows = []
     for x in range(0, w + bay, bay):
         for i in range(2):
             px = x + bay // 2
             py = int(h * (0.12 + i * 0.4))
             panel = pygame.Rect(px - 9 * d, py, 18 * d, 24 * d)
+            windows.append(panel)
             glow = pygame.Surface((panel.w + 12 * d, panel.h + 12 * d), pygame.SRCALPHA)
             for r in range(5):
                 pygame.draw.rect(glow, (*p.light, 12), glow.get_rect().inflate(-r * 2 * d, -r * 2 * d),
@@ -303,6 +402,7 @@ def _hall_scenery(surface: pygame.Surface, p: Palette, rng: random.Random, d: in
         surface.fill(shade(p.wood, 1.1), banner.inflate(-2 * d, -2 * d))
         pygame.draw.circle(surface, (74, 190, 136), banner.center, 3 * d)
         pygame.draw.circle(surface, (30, 90, 64), banner.center, d)
+    return windows
 
 
 # ---------------------------------------------------------------------- tiles
@@ -460,13 +560,20 @@ def _exposed(room: Room, col: int, row: int) -> bool:
     return row == 0 or room.tile(col, row - 1) not in SOLID
 
 
-def render_static(room: Room, detail: int) -> pygame.Surface:
-    """Backdrop and the tiles that never change, with soft shadows under ledges."""
+def render_static(room: Room, detail: int, volcano_chance: float = 0.0) -> pygame.Surface:
+    """Backdrop and the tiles that never change, flattened into one still picture."""
+    t = TILE * detail
+    surface = backdrop(room.theme, COLUMNS * t, ROWS * t, room_seed(room), detail, volcano_chance)
+    surface.blit(paint_tiles(room, detail), (0, 0))
+    return surface
+
+
+def paint_tiles(room: Room, detail: int) -> pygame.Surface:
+    """The tiles that never change, with soft shadows under ledges, on a clear layer."""
     art = TileArt(room.theme, detail)
     t, d = art.t, detail
     w, h = COLUMNS * t, ROWS * t
-    surface = backdrop(room.theme, w, h, sum(map(ord, room.key)) * 31, detail)
-    shadow = pygame.Surface((w, h), pygame.SRCALPHA)
+    surface = shadow = pygame.Surface((w, h), pygame.SRCALPHA)
     walls_behind = art.p.kind != "sky"          # under-ledge shadows need a wall behind to fall on
     for row in range(ROWS):
         for col in range(COLUMNS):
@@ -484,7 +591,6 @@ def render_static(room: Room, detail: int) -> pygame.Surface:
                         for k in range(3):
                             shadow.fill((0, 0, 0, 34 - 10 * k),
                                         (x + (k * d if side > 0 else (2 - k) * d), row * t, d, t))
-    surface.blit(shadow, (0, 0))
     rng = random.Random(room.key)
     for row in range(ROWS):
         for col in range(COLUMNS):

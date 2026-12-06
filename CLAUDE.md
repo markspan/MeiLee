@@ -11,14 +11,16 @@ existing games (names, characters, art, music, levels, look).
 * State-of-the-art Python: typed, data classes, plain rules, tested.
 * All content is original and made by code or our own data files: rooms in
   `MeiLee/data/rooms.txt` (edit by hand or with `python -m MeiLee --edit`),
-  the backstory in `MeiLee/data/story.txt`, figures in `figures.py`,
+  the backstory in `MeiLee/data/story.txt`, the chronicle's pages in
+  `MeiLee/data/chronicle.txt` (one per book), figures in `figures.py`,
+  crates, barrels, lecterns and treasures in `props.py`,
   scenery in `scenery.py`, the scroll script's letters in `script.py`,
   sounds in `audio.py`. No downloaded fonts, images or sounds.
 * The package is `MeiLee` (as the owner asked, not PEP 8 lowercase); the
   game is "The Adventures of Mei Lee", the hero "Mei Lee" in prose.
 * Every tunable value goes in `config.py` with doc and unit.
-* Rules stay free of pygame (`world.py`, `physics.py`, `level.py`,
-  `animation.py`), so they are tested headless.
+* Rules stay free of pygame (`world.py`, `items.py`, `physics.py`,
+  `level.py`, `animation.py`), so they are tested headless.
 * No em-dashes in prose or messages.
 * `ruff check .` and `pytest` before committing. After editing rooms,
   `python -m MeiLee.levelcheck` must still say "finishable".
@@ -49,9 +51,24 @@ existing games (names, characters, art, music, levels, look).
   supersampled, 4 tones per material, contact shadows between layers two or
   more apart, coloured outline). Check sprite and scenery changes by rendering
   them and looking at the picture, not just by running tests.
+* Backdrops are layered (`scenery.Layers`: sky, then land; `ambience.Scene`
+  adds the tiles). Moving parts are pure functions of time and the room's
+  seed, drawn between the layers and never in front of the tiles (a test
+  checks this). `render_static` flattens a room into a still for the editor.
+* Golems are big (`world.SIZES`, drawn through `figures.Scaled` at
+  `GOLEM_SCALE`), so their spawn points need six free rows (`level.validate`).
+  They leap (`Mode.AIR`, landing shakes the ground and throws Mei Lee down
+  without a life), drop off ledges toward her, and roll hostile barrels
+  (`RollingBarrel.hostile`) that her blows send back. `Enemy.action` says
+  what a wind-up leads to.
 * Fire is edge-triggered: standing = punch, moving or airborne = flying
   kick. Jump needs a fresh press of up; holding up climbs.
 * A gate group opens when every room listing it in `unlocks` has no seals.
+* Crates (`x`) and barrels (`k`) are `level.PROPS`: in `SOLID` until the
+  room's `GameState.cleared` set holds them (`RoomView(cleared=...)`).
+  `levelcheck` treats them as cleared; `level.FIXED` is the solid that never
+  goes away (use it for room edges). Books (`s`), peaches (`f`) and charms
+  (`a`) are markers. Every book needs a page in `data/chronicle.txt`.
 * The level editor works on `Draft` copies and writes the file with
   `level.format_rooms`, which round-trips the room file exactly; keep it
   that way when changing the format.

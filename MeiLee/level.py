@@ -2,8 +2,10 @@
 
 A room is 40 x 22 tiles of 8 x 8 pixels (a 320 x 176 playfield). The rooms
 live in ``data/rooms.txt`` (format described at the top of that file). The
-map holds the scenery and markers; markers (start, enemies, blades) become
-air once read, and their positions are kept on the :class:`Room`.
+map holds the scenery and markers; markers (start, enemies, blades, books
+and treasures) become air once read, and their positions are kept on the
+:class:`Room`. Crates and barrels are props: solid tiles until Mei Lee
+smashes a crate or sends a barrel rolling.
 """
 
 from __future__ import annotations
@@ -33,6 +35,8 @@ class Tile(Enum):
     SPIKES = "^"
     SEAL = "o"
     VENT = "v"
+    CRATE = "x"          # solid until smashed
+    BARREL = "k"         # a keg: solid until knocked over and rolled away
     GATE = "|"           # any of GATE_GROUPS in the map
 
 
@@ -44,9 +48,16 @@ class Marker(Enum):
     GOLEM = "g"
     WARDEN = "W"
     BLADE = "b"
+    BOOK = "s"           # a book on a lectern: a page of the chronicle
+    PEACH = "f"          # a peach of long life: an extra life
+    CHARM = "a"          # a paper charm (amulet): takes one blow for Mei Lee
 
 
-SOLID = frozenset({Tile.STONE, Tile.VENT, Tile.GATE})
+PROPS = frozenset({Tile.CRATE, Tile.BARREL})
+SOLID = frozenset({Tile.STONE, Tile.VENT, Tile.GATE}) | PROPS
+FIXED = SOLID - PROPS                     # solid for good: stone, vents and gates
+FLOOR = SOLID | {Tile.PLATFORM}           # what a figure, a lectern or a prop can stand on
+FIGURE_MARKERS = frozenset({Marker.START, Marker.CROW, Marker.GOLEM, Marker.WARDEN})
 MARKER_CHARS = frozenset(m.value for m in Marker)
 _TILES = {**{t.value: t for t in Tile if t is not Tile.GATE}, **dict.fromkeys(GATE_GROUPS, Tile.GATE),
           **dict.fromkeys(MARKER_CHARS, Tile.AIR)}
@@ -228,7 +239,7 @@ def _edge(room: Room, side: str) -> list[Tile]:
 
 
 def _blocks(tile: Tile) -> bool:
-    return tile in SOLID
+    return tile in FIXED
 
 
 def validate(rooms: dict[str, Room]) -> list[str]:
@@ -263,12 +274,23 @@ def validate(rooms: dict[str, Room]) -> list[str]:
                     problems.append(f"{room.key}: {side} ladders do not line up with {target}")
         if "down" not in room.exits and any(not _blocks(t) for t in _edge(room, "down")):
             problems.append(f"{room.key}: open floor with no room below")
+        for col, row in room.positions(Tile.CRATE) + room.positions(Tile.BARREL):
+            name = room.tile(col, row).name.lower()
+            below = room.tile(col, row + 1) if row + 1 < ROWS else Tile.STONE
+            if below not in FLOOR:
+                problems.append(f"{room.key}: {name} at {col},{row} is not on a floor")
+            if any(room.tile(c, row) is Tile.LADDER for c in (col - 1, col + 1) if 0 <= c < COLUMNS):
+                problems.append(f"{room.key}: {name} at {col},{row} crowds a ladder")
         for marker, col, row in room.markers:
-            if marker is Marker.START or marker in (Marker.CROW, Marker.GOLEM, Marker.WARDEN):
+            if marker is Marker.BOOK:
                 below = room.tile(col, row + 1) if row + 1 < ROWS else Tile.STONE
-                if below not in SOLID | {Tile.PLATFORM}:
+                if below not in FLOOR:
+                    problems.append(f"{room.key}: book at {col},{row} is not on a floor")
+            if marker in FIGURE_MARKERS:
+                below = room.tile(col, row + 1) if row + 1 < ROWS else Tile.STONE
+                if below not in FLOOR:
                     problems.append(f"{room.key}: {marker.name.lower()} at {col},{row} is not on a floor")
-                tall = 5 if marker is Marker.WARDEN else 4
+                tall = {Marker.WARDEN: 5, Marker.GOLEM: 6}.get(marker, 4)      # rows the figure stands in
                 space = [room.tile(c, r) for c in (col - 1, col, col + 1) for r in range(row - tall + 1, row + 1)
                          if 0 <= c < COLUMNS and 0 <= r < ROWS]
                 if any(t in SOLID for t in space):

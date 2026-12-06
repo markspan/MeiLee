@@ -410,6 +410,12 @@ GOLEM_STAND = Rig(crouch=0.1, lean=20, head=-10, thigh=(16, -10), knee=(18, 12),
                   elbow=(14, 10), flow=0)
 GOLEM_MOVES: dict[str, tuple[Rig, ...]] = {
     "stand": breathe(GOLEM_STAND, depth=0.03),
+    "crouch": (Rig(crouch=0.32, lean=34, head=-18, thigh=(62, -34), knee=(70, 40), shoulder=(-36, -50),
+                   elbow=(30, 24)),),
+    "leap": (Rig(lean=16, head=-12, thigh=(74, 30), knee=(92, 84), foot=(20, 30), shoulder=(118, 94),
+                 elbow=(18, 26)),),
+    "heave": (Rig(crouch=0.06, lean=-8, head=-4, thigh=(18, -16), knee=(14, 10), shoulder=(168, 158),
+                  elbow=(34, 40)),),
     "run": walk_cycle(8, stride=18, knee_lift=28, lean=22, arm=16, elbow=14, bob=0.04, head=-10),
     "windup": (Rig(crouch=0.12, lean=10, head=-6, thigh=(28, -20), knee=(22, 12), shoulder=(-74, 6),
                    elbow=(86, 12)),),
@@ -513,14 +519,44 @@ WARDEN_MOVES: dict[str, tuple[Rig, ...]] = {
 
 
 # -------------------------------------------------------------- characters
+SOLE = 1.6                           # units the soles reach below the feet
+
+
+class Scaled:
+    """A canvas seen through a uniform scale about the feet, so a figure can be drawn bigger."""
+
+    def __init__(self, canvas: Canvas, k: float):
+        self.canvas, self.k = canvas, k
+
+    def _at(self, p: Point) -> Point:
+        return p[0] * self.k, p[1] * self.k - (self.k - 1) * SOLE   # the soles stay on the ground
+
+    def capsule(self, a: Point, b: Point, ra: float, rb: float, material: str, layer: int, dim: float = 1.0) -> None:
+        self.canvas.capsule(self._at(a), self._at(b), ra * self.k, rb * self.k, material, layer, dim)
+
+    def ellipse(self, centre: Point, rx: float, ry: float, material: str, layer: int, angle: float = 0.0,
+                dim: float = 1.0) -> None:
+        self.canvas.ellipse(self._at(centre), rx * self.k, ry * self.k, material, layer, angle, dim)
+
+    def polygon(self, points, material: str, layer: int, dim: float = 1.0, soft: float = 0.75) -> None:
+        self.canvas.polygon([self._at(p) for p in points], material, layer, dim, soft)
+
+    def chain(self, points, r0: float, r1: float, material: str, layer: int, dim: float = 1.0) -> None:
+        self.canvas.chain([self._at(p) for p in points], r0 * self.k, r1 * self.k, material, layer, dim)
+
+    def pixel(self, point: Point, material: str, tone: int = 0) -> None:
+        self.canvas.pixel(self._at(point), material, tone)
+
+
 @dataclass(frozen=True, slots=True)
 class Character:
     build: Build
     materials: dict[str, Material]
     draw: Callable[[Canvas, Joints, Rig, Build], None]
     moves: dict[str, tuple[Rig, ...]]
-    size: tuple[int, int]            # canvas width, height
+    size: tuple[int, int]            # canvas width, height (units, after scaling)
     feet_row: int                    # canvas row just below the feet
+    scale: float = 1.0               # the whole figure drawn this much bigger
 
     def render(self, name: str, frame: int, detail: int = 1) -> tuple[pygame.Surface, tuple[int, int]]:
         """The sprite, cropped to the figure, and the pixel of its feet's centre."""
@@ -529,14 +565,17 @@ class Character:
         width, height = self.size
         anchor = (width // 2, self.feet_row)
         canvas = Canvas(width, height, anchor, self.materials, detail)
-        self.draw(canvas, solve(rig, self.build), rig, self.build)
+        target = canvas if self.scale == 1.0 else Scaled(canvas, self.scale)
+        self.draw(target, solve(rig, self.build), rig, self.build)  # type: ignore[arg-type]
         return crop(canvas.to_surface(), (anchor[0] * detail, anchor[1] * detail))
 
+
+GOLEM_SCALE = 1.45                   # Golems tower over Mei Lee
 
 CHARACTERS = {
     "mei": Character(MEI_BUILD, MEI_MATERIALS, draw_mei, MEI_MOVES, (80, 54), 48),
     "crow": Character(CROW_BUILD, CROW_MATERIALS, draw_crow, CROW_MOVES, (88, 64), 56),
-    "golem": Character(GOLEM_BUILD, GOLEM_MATERIALS, draw_golem, GOLEM_MOVES, (84, 54), 48),
+    "golem": Character(GOLEM_BUILD, GOLEM_MATERIALS, draw_golem, GOLEM_MOVES, (124, 82), 74, GOLEM_SCALE),
     "warden": Character(WARDEN_BUILD, WARDEN_MATERIALS, draw_warden, WARDEN_MOVES, (100, 72), 64),
 }
 

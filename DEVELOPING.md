@@ -40,7 +40,17 @@ game draws at 1280 x 800 and fits its window to the screen.
 * **Backdrops** are painted per room theme (day, dusk, snow, night, caves,
   ice caves, temple halls) with layered mountains, haze, clouds, stars,
   crystal light and lit paper windows. Soft layers are painted at quarter
-  size and smoothed up; crisp shapes are drawn at full size.
+  size and smoothed up; crisp shapes are drawn at full size. Some open-air
+  rooms get a smoking volcano among the far mountains
+  (`backdrop.volcano_chance`).
+* **Backdrops move** (`ambience.py`). A room is kept in layers: the sky, the
+  land in front of it (mountains and haze) and the tiles. Clouds and
+  volcano smoke drift between the sky and the land; birds (bats at night),
+  falling snow, cave spores, temple dust, pulsing crystals and flickering
+  windows sit between the land and the tiles, so nothing ever covers the
+  playfield. Everything that moves is a pure function of the time and the
+  room's seed, so any moment can be drawn again. The `[backdrop]` settings
+  tune it all, and `backdrop.animate = false` keeps the backdrops still.
 * **Tiles** are drawn per theme with bevelled bricks, grass, snow, moss or
   frost on exposed tops, and bamboo, rope or lacquered ladders.
 * **Figures** are rigged skeletons (`poses.py`) dressed in lit capsules,
@@ -49,7 +59,9 @@ game draws at 1280 x 800 and fits its window to the screen.
   four tones per material, with contact shadows where limbs overlap and a
   coloured outline. Runs and walks are eight-frame cycles; punches, kicks,
   wind-ups and knock-downs have their own frames; hair, sashes, cloaks,
-  capes and plumes trail and sag with the movement.
+  capes and plumes trail and sag with the movement. Golems are drawn 1.45
+  times bigger through `figures.Scaled`, a canvas that scales every shape
+  about the feet, so their drawing code keeps its own measurements.
 * **The title scroll** (`scroll.py`) drops its roller, unrolls and lets the
   story from `data/story.txt` drift up the paper in a broad-pen script
   drawn by code, letter by letter (`script.py`). In the story file `#`
@@ -70,7 +82,9 @@ every setting with comments.
 
 The forty rooms are in `MeiLee/data/rooms.txt`, one block per room: a
 `[key]` line, settings (name, theme, exits, which gate groups it unlocks)
-and a 40 x 22 tile map between bars. The legend is at the top of the file.
+and a 40 x 22 tile map between bars. The legend is at the top of the file;
+besides the scenery and the figures it places crates (`x`), barrels (`k`),
+books on lecterns (`s`), peaches (`f`) and paper charms (`a`).
 Rooms sit on an 8 x 6 grid that the game works out from the exits. Edit the
 file by hand or with `python -m MeiLee --edit`; the editor writes it back
 exactly as it reads it.
@@ -78,6 +92,15 @@ exactly as it reads it.
 Gates come in thirteen groups, `A` to `N` without `H` (which is the
 ladder). A group opens when every room listing it in `unlocks` has given up
 all its seals.
+
+Crates and barrels are props: solid tiles (Mei Lee can stand on them) until
+a blow smashes a crate or sends a barrel rolling, which the room remembers.
+They must stand on a floor and not right beside a ladder, and the
+completability check counts them as cleared away, since Mei Lee can always
+remove them. What a crate holds is drawn by lot from its room and place, so
+it is always the same (the chances are in the `[items]` settings). Books
+show the pages of `MeiLee/data/chronicle.txt` in the order they are found;
+the tests check that there is a page for every book.
 
 ```
 python -m MeiLee.levelcheck
@@ -100,7 +123,10 @@ MeiLee/
   poses.py      skeletons: joint angles to joint positions, run and walk cycles, cloth
   raster.py     lit shapes to pixel art: tones, contact shadows, outlines
   figures.py    Mei Lee, the Crow, the Golem and the Warden: costumes and moves
+  items.py      crates, barrels, books and treasures: the rules' side (no pygame)
+  props.py      crates, barrels, lecterns, treasures and bursts, drawn at any detail
   scenery.py    backdrops, tiles, seals, flames and blades for every theme, at any detail
+  ambience.py   what moves in the backdrops: clouds, birds, smoke, snow, stars, motes
   render.py     frames: playfield, status line, map, title and ending
   scroll.py     the title's hanging scroll and its drifting story
   script.py     the handwritten broad-pen script, every letter as pen strokes
@@ -112,12 +138,13 @@ MeiLee/
   app.py        window, fixed-timestep loop, scenes
   data/rooms.txt  the forty rooms
   data/story.txt  the backstory on the title scroll
+  data/chronicle.txt  the ten pages found in books
 tools/
   readme_shots.py  stages and saves the README's screenshots
 ```
 
-The rules (`world.py`, `physics.py`, `level.py`, `animation.py`) never
-import pygame, so they are tested headless.
+The rules (`world.py`, `items.py`, `physics.py`, `level.py`,
+`animation.py`) never import pygame, so they are tested headless.
 
 ## Tests
 

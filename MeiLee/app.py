@@ -66,7 +66,7 @@ class App:
         self.canvas = pygame.Surface(self.picture)
         self.frame = self.canvas.subsurface((sc.border * d, sc.border * d, SCREEN_W * d, SCREEN_H * d))
         self.keys = KeyMap.from_config(cfg)
-        self.renderer = Renderer(d, sc.playfield_top)
+        self.renderer = Renderer(d, sc.playfield_top, cfg.backdrop)
         a = cfg.audio
         self.audio = Audio(a.enabled, a.volume, a.sample_rate)
         self.screenshots = screenshots

@@ -7,6 +7,10 @@ appears the roller drops and the scroll unrolls (the roller turns as it
 goes); then the story from ``data/story.txt`` drifts slowly up the paper,
 fading in at the bottom and out at the top, and starts again once it has
 passed. Sizes are in world units; ``detail`` is pixels per unit.
+
+The pages of the monastery's chronicle (``data/chronicle.txt``), found in
+books during the game, are shown on cards of the same paper
+(:class:`PageCards`).
 """
 
 from __future__ import annotations
@@ -77,6 +81,43 @@ def load_story(text: str | None = None) -> list[tuple[str, str]]:
     return paragraphs
 
 
+def load_chronicle(text: str | None = None) -> list[tuple[str, list[str]]]:
+    """The pages of the chronicle as (heading, paragraphs)."""
+    if text is None:
+        text = resources.files(__package__).joinpath("data/chronicle.txt").read_text(encoding="utf-8")
+    pages: list[tuple[str, list[str]]] = []
+    for kind, words in load_story(text):
+        if kind == "heading":
+            pages.append((words, []))
+        elif pages:
+            pages[-1][1].append(words)
+    return pages
+
+
+def paint_paper(w: int, h: int, d: int, rng: random.Random) -> pygame.Surface:
+    """Aged paper: stains, fibres, a darker edge, yellowed patches and faint folds."""
+    nrng = np.random.default_rng(rng.randrange(1 << 30))
+    base = np.array(PAPER, np.float32)
+    stains = _noise(w, h, 30 * d, nrng)
+    fibres = _noise(w, -(-h // 6), 2 * d, nrng).repeat(6, axis=0)[:h]
+    ys, xs = np.mgrid[0:h, 0:w]
+    edge = np.minimum(np.minimum(xs, w - 1 - xs) / (10 * d), np.minimum(ys, h - 1 - ys) / (8 * d))
+    vignette = 0.78 + 0.22 * np.clip(edge, 0, 1) ** 0.6
+    tone = (0.9 + 0.12 * stains + 0.05 * fibres) * vignette
+    rgb = base[None, None, :] * tone[..., None]
+    rgb[..., 2] *= 0.94 + 0.06 * stains                     # older patches go yellow
+    for _ in range(4):
+        cx, cy, r = rng.uniform(0, w), rng.uniform(0, h), rng.uniform(6, 16) * d
+        spot = np.exp(-((xs - cx) ** 2 + (ys - cy) ** 2) / (2 * r * r))[..., None]
+        rgb *= 1 - 0.12 * spot * np.array([0.6, 0.8, 1.0], np.float32)
+    paper = _surface_from(np.clip(rgb, 0, 255).astype(np.uint8))
+    for k in range(1, 3):                                    # faint fold marks
+        y = k * h // 3
+        paper.fill(shade(PAPER, 0.94), (0, y, w, max(1, d // 3)))
+        paper.fill(shade(PAPER, 1.02), (0, y + max(1, d // 3), w, max(1, d // 3)))
+    return paper
+
+
 def layout_story(paragraphs: list[tuple[str, str]], wrap) -> list[Line]:
     """The story as lines on the scroll: headings and red lines alone, paragraphs wrapped by ``wrap``."""
     out: list[Line] = []
@@ -110,27 +151,7 @@ class Scroll:
 
     # ------------------------------------------------------------ pieces
     def _paper(self, w: int, h: int, rng: random.Random) -> pygame.Surface:
-        nrng = np.random.default_rng(rng.randrange(1 << 30))
-        d = self.d
-        base = np.array(PAPER, np.float32)
-        stains = _noise(w, h, 30 * d, nrng)
-        fibres = _noise(w, -(-h // 6), 2 * d, nrng).repeat(6, axis=0)[:h]
-        ys, xs = np.mgrid[0:h, 0:w]
-        edge = np.minimum(np.minimum(xs, w - 1 - xs) / (10 * d), np.minimum(ys, h - 1 - ys) / (8 * d))
-        vignette = 0.78 + 0.22 * np.clip(edge, 0, 1) ** 0.6
-        tone = (0.9 + 0.12 * stains + 0.05 * fibres) * vignette
-        rgb = base[None, None, :] * tone[..., None]
-        rgb[..., 2] *= 0.94 + 0.06 * stains                     # older patches go yellow
-        for _ in range(4):
-            cx, cy, r = rng.uniform(0, w), rng.uniform(0, h), rng.uniform(6, 16) * d
-            spot = np.exp(-((xs - cx) ** 2 + (ys - cy) ** 2) / (2 * r * r))[..., None]
-            rgb *= 1 - 0.12 * spot * np.array([0.6, 0.8, 1.0], np.float32)
-        paper = _surface_from(np.clip(rgb, 0, 255).astype(np.uint8))
-        for k in range(1, 3):                                    # faint fold marks
-            y = k * h // 3
-            paper.fill(shade(PAPER, 0.94), (0, y, w, max(1, d // 3)))
-            paper.fill(shade(PAPER, 1.02), (0, y + max(1, d // 3), w, max(1, d // 3)))
-        return paper
+        return paint_paper(w, h, self.d, rng)
 
     def _body(self, rng: random.Random) -> pygame.Surface:
         """Silk mounting with the paper in it (rod and roller are drawn separately)."""
@@ -277,3 +298,55 @@ class Scroll:
             pygame.draw.rect(target, shade(JADE, 0.55), knob, border_radius=2 * d)
             pygame.draw.rect(target, JADE, knob.inflate(-d, -d), border_radius=2 * d)
             target.fill(shade(JADE, 1.5), (knob.x + d, knob.y + d, max(1, d // 2) + 1, knob.h - 2 * d))
+
+
+class PageCards:
+    """Pages of the chronicle on cards of aged paper in a silk border, each drawn once and kept."""
+
+    WIDTH = 228            # units
+    PAD = 9                # units of paper around the text
+    BORDER = 4             # units of silk around the paper
+
+    def __init__(self, detail: int, pages: list[tuple[str, list[str]]] | None = None):
+        self.d = detail
+        self.pages = pages if pages is not None else load_chronicle()
+        self.body = Script(6.6 * detail, INK, seed=21)
+        self.heading = Script(8.6 * detail, RED_INK, seed=22)
+        self._cards: dict[int, pygame.Surface] = {}
+
+    def __len__(self) -> int:
+        return len(self.pages)
+
+    def card(self, index: int) -> pygame.Surface:
+        """The card for a page (the last page again past the end)."""
+        index = max(0, min(index, len(self.pages) - 1))
+        if index not in self._cards:
+            self._cards[index] = self._make(*self.pages[index], random.Random(index * 7 + 3))
+        return self._cards[index]
+
+    def _make(self, heading: str, paragraphs: list[str], rng: random.Random) -> pygame.Surface:
+        d = self.d
+        inner = (self.WIDTH - 2 * (self.PAD + self.BORDER)) * d
+        rows: list[tuple[pygame.Surface | None, int]] = [(self.heading.render(heading), self.heading.line_height)]
+        rows.append((None, self.body.line_height // 3))
+        for k, paragraph in enumerate(paragraphs):
+            if k:
+                rows.append((None, self.body.line_height // 3))
+            rows += [(self.body.render(line), round(self.body.line_height * 0.86))
+                     for line in wrap_to_width(paragraph, inner, self.body)]
+        text_h = sum(h for _, h in rows)
+        w = self.WIDTH * d
+        h = text_h + 2 * (self.PAD + self.BORDER) * d - 2 * d
+        card = pygame.Surface((w, h), pygame.SRCALPHA)
+        pygame.draw.rect(card, shade(SILK, 0.7), card.get_rect(), border_radius=3 * d)
+        pygame.draw.rect(card, SILK, card.get_rect().inflate(-d, -d), border_radius=3 * d)
+        paper_rect = card.get_rect().inflate(-2 * self.BORDER * d, -2 * self.BORDER * d)
+        pygame.draw.rect(card, GOLD, paper_rect.inflate(2 * d, 2 * d), max(1, d // 2))
+        card.blit(paint_paper(*paper_rect.size, d, rng), paper_rect)
+        y = paper_rect.y + (self.PAD - 3) * d
+        for k, (line, line_h) in enumerate(rows):
+            if line is not None:
+                x = (w - line.get_width()) // 2 if k == 0 else paper_rect.x + self.PAD * d
+                card.blit(line, (x, y))
+            y += line_h
+        return card

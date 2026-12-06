@@ -3,7 +3,8 @@
 Works at tile level with conservative movement limits (well inside what
 Mei Lee can actually do): walk, drop down a ledge (no further than a fall that
 hurts), hop up to two tiles or across a gap of up to four, climb ladders and
-use exits. Starting with every gate shut, it collects the seals it can reach,
+use exits. Crates and barrels count as cleared away, since Mei Lee can
+always smash or roll them. Starting with every gate shut, it collects the seals it can reach,
 opens the gate groups whose rooms are cleared, and repeats. The game can be
 finished when every seal is reachable and Mei Lee can reach the Warden::
 
@@ -15,7 +16,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from .level import COLUMNS, ROWS, SOLID, Marker, Room, Tile, load_rooms, start_room
+from .level import COLUMNS, PROPS, ROWS, SOLID, Marker, Room, Tile, load_rooms, start_room
 from .physics import supports
 from .world import RoomView
 
@@ -39,6 +40,10 @@ class Report:
     @property
     def finishable(self) -> bool:
         return self.warden_reached and not any(self.seals_missed.values())
+
+
+def _props(room: Room) -> set[tuple[int, int]]:
+    return {(c, r) for r in range(ROWS) for c in range(COLUMNS) if room.tile(c, r) in PROPS}
 
 
 def _free(view: RoomView, col: int, row: int) -> bool:
@@ -133,7 +138,7 @@ def check(rooms: dict[str, Room]) -> Report:
 
 
 def _explore(rooms: dict[str, Room], open_groups: set[str]) -> tuple[set[Node], dict[str, set], bool]:
-    views = {k: RoomView(r, set(), open_groups) for k, r in rooms.items()}
+    views = {k: RoomView(r, set(), open_groups, cleared=_props(r)) for k, r in rooms.items()}
     graph: dict[Node, set[Node]] = defaultdict(set)
     climbable: dict[str, list[tuple[int, int, int, list[Node]]]] = {}
     for key, view in views.items():

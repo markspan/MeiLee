@@ -2,29 +2,37 @@
 
 The world is measured in units: the whole picture is 320 x 200 units and a
 tile is 8. ``detail`` is pixels per unit, so detail 4 gives a 1280 x 800
-picture. The still parts of a room come from :mod:`MeiLee.scenery` and
-are kept for the last few rooms seen; seals, gates, flames, blades, discs and
-figures are drawn every frame on top.
+picture. A room's layers come from :mod:`MeiLee.ambience` (clouds, birds and
+smoke move between them) and are kept for the last few rooms seen; seals,
+gates, flames, blades, crates, barrels, books, treasures, discs, figures and
+bursts are drawn every frame on top, and a page of the chronicle over it all
+while Mei Lee reads.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from collections import OrderedDict
 
 import pygame
 
 from . import font
+from .ambience import Scene, backdrop_scene, room_scene
 from .animation import Pose, enemy_flash, enemy_pose, player_flash, player_pose, player_visible
+from .config import BackdropConfig
 from .figures import FigureDrawer
-from .level import FIELD_H, FIELD_W, TILE, Room, Tile, layout
-from .scenery import PALETTES, BladeArt, TileArt, backdrop, draw_flame, draw_seal, mix, render_static, shade
-from .scroll import Scroll
-from .world import Game, Kind, Phase
+from .items import Loot
+from .level import FIELD_H, FIELD_W, PROPS, TILE, Room, Tile, layout
+from .props import PropArt, draw_burst
+from .scenery import PALETTES, BladeArt, TileArt, draw_flame, draw_seal, mix, shade
+from .scroll import PageCards, Scroll
+from .world import SHAKE_TIME, Game, Kind, Mode, Phase
 
 SCREEN_W, SCREEN_H = 320, 200          # units
 STATIC_ROOMS_KEPT = 6
 SHADOW_ALPHA = 90                      # opacity of the shadow under a figure on the ground
+HELD_BARREL = 62                       # units above a Golem's feet where the barrel it heaves sits
 STYLE = {Kind.CROW: "crow", Kind.GOLEM: "golem", Kind.WARDEN: "warden"}
 Colour = tuple[int, int, int]
 
@@ -72,18 +80,23 @@ class Text:
 class Renderer:
     """Draws whole frames; keeps the per-room and per-figure caches."""
 
-    def __init__(self, detail: int = 4, playfield_top: int = 24):
+    def __init__(self, detail: int = 4, playfield_top: int = 24, backdrops: BackdropConfig | None = None):
         self.d = detail
+        self.life = backdrops or BackdropConfig()
         self.top = playfield_top * detail
         self.size = (SCREEN_W * detail, SCREEN_H * detail)
         self.text = Text()
         self.figures = FigureDrawer(detail)
         self.icons = FigureDrawer(max(1, detail // 4))
         self.blade = BladeArt(detail)
-        self._static: OrderedDict[str, pygame.Surface] = OrderedDict()
+        self.props = PropArt(detail)
+        self._pages: PageCards | None = None
+        self._prop_cells: dict[str, list[tuple[int, int, Tile]]] = {}
+        self._charm_small: pygame.Surface | None = None
+        self._static: OrderedDict[str, Scene] = OrderedDict()
         self._tiles: dict[str, TileArt] = {}
         self._shadows: dict[int, pygame.Surface] = {}
-        self._backdrops: dict[str, pygame.Surface] = {}
+        self._backdrops: dict[str, Scene] = {}
         self._places: dict[str, tuple[int, int]] | None = None
         self._scroll: Scroll | None = None
 
@@ -99,17 +112,19 @@ class Renderer:
     def forget_rooms(self) -> None:
         """Drop the kept room pictures (after the rooms were edited)."""
         self._static.clear()
+        self._prop_cells.clear()
         self._places = None
 
     def warm(self, budget: float) -> bool:
         """Prepare figure sprites for up to ``budget`` seconds; True once all are ready."""
         return self.figures.warm(budget)
 
-    def static(self, room: Room) -> pygame.Surface:
+    def static(self, room: Room) -> Scene:
+        """A room's picture in layers with its moving parts (kept for the last few rooms)."""
         if room.key in self._static:
             self._static.move_to_end(room.key)
         else:
-            self._static[room.key] = render_static(room, self.d)
+            self._static[room.key] = room_scene(room, self.d, self.life)
             while len(self._static) > STATIC_ROOMS_KEPT:
                 self._static.popitem(last=False)
         return self._static[room.key]
@@ -140,7 +155,7 @@ class Renderer:
         t = s.time
         frame.fill(HUD_BG)
         field = frame.subsurface((0, self.top, self.u(FIELD_W), self.u(FIELD_H)))
-        field.blit(self.static(room), (0, 0))
+        self._scene(field, self.static(room), t)
         art = self.tiles(room.theme)
         tile = TILE * d
         for col, row in game.gates[room.key]:
@@ -156,6 +171,7 @@ class Renderer:
                 draw_flame(field, col * tile + d, row * tile, game.cfg.hazards.vent_height * tile, tile - 2 * d, t, d)
         for blade in s.blades:
             self.blade.blit(field, blade.x * d, blade.y * d, t)
+        self._draw_things(field, game, t)
         bodies = [e.body for e in s.enemies] + [s.player.body]
         for b in bodies:
             if b.grounded:
@@ -163,17 +179,87 @@ class Renderer:
         for enemy in s.enemies:
             self.figures.blit(field, STYLE[enemy.kind], enemy_pose(enemy, t), enemy.body.x * d, enemy.body.y * d,
                               enemy_flash(enemy))
+            if enemy.mode is Mode.WINDUP and enemy.action == "barrel":     # a barrel held overhead
+                barrel = self.props.barrel(room.theme)
+                x = (enemy.body.x + enemy.body.facing * 2) * d - barrel.get_width() / 2
+                field.blit(barrel, (round(x), round((enemy.body.y - HELD_BARREL) * d) - barrel.get_height()))
         for disc in s.discs:
             sprite, (ax, ay) = self.figures.disc(int(t * 18))
             field.blit(sprite, (round(disc.x * d - ax), round(disc.y * d - ay)))
         if player_visible(s.player, t):
             self.figures.blit(field, "mei", player_pose(s.player, t), s.player.body.x * d, s.player.body.y * d,
                               player_flash(s.player))
+        for burst in s.bursts:
+            draw_burst(field, burst, t, d, self.text)
+        if s.shake > 0:                                   # a Golem has landed: the room shakes
+            amount = max(1, round(d * 2.5 * s.shake / SHAKE_TIME))
+            field.scroll(round(math.sin(t * 93) * amount), round(math.cos(t * 71) * amount * 0.6))
+        if s.reading is not None:
+            self._draw_page(field, s.reading)
         self._hud(frame, game)
         if show_map or paused:
             self.draw_map(frame, game, "PAUSED" if paused else "")
         if s.phase is Phase.GAME_OVER:
             self.text.centred(frame, "GAME OVER", self.u(92), RED, self.px(3))
+
+    def _props_of(self, room: Room) -> list[tuple[int, int, Tile]]:
+        if room.key not in self._prop_cells:
+            self._prop_cells[room.key] = [(c, r, room.tile(c, r)) for r in range(len(room.rows))
+                                          for c in range(len(room.rows[0])) if room.tile(c, r) in PROPS]
+        return self._prop_cells[room.key]
+
+    def _draw_things(self, field: pygame.Surface, game: Game, t: float) -> None:
+        """Crates and barrels still standing, books on their lecterns, treasures and rolling barrels."""
+        s, d, room = game.state, self.d, game.room
+        tile = TILE * d
+        cleared = s.cleared[room.key]
+        for col, row, kind in self._props_of(room):
+            if (col, row) not in cleared:
+                art = self.props.crate(room.theme, col + row) if kind is Tile.CRATE else self.props.barrel(room.theme)
+                field.blit(art, (col * tile, row * tile))
+        for col, row in game.books[room.key]:
+            read = (col, row) in s.read[room.key]
+            lectern = self.props.lectern(read)
+            x, foot = col * tile + tile // 2, (row + 1) * tile
+            if not read:
+                level = 0.6 + 0.4 * math.sin(t * 2.4 + col)
+                glow = self.props.glow(self.u(22), (round(90 * level), round(70 * level), round(30 * level)))
+                field.blit(glow, (x - glow.get_width() // 2, foot - self.u(8) - glow.get_height() // 2),
+                           special_flags=pygame.BLEND_RGB_ADD)
+            field.blit(lectern, (x - lectern.get_width() // 2, foot - lectern.get_height()))
+        for treasure in s.treasures[room.key]:
+            art = self.props.treasure(treasure.kind)
+            b = treasure.body
+            bob = 0.0 if treasure.falls else math.sin(t * 3 + b.x) * 0.8 * d
+            x, y = b.x * d - art.get_width() / 2, b.y * d - art.get_height() + bob
+            field.blit(art, (round(x), round(y)))
+            if (t * 0.6 + b.x * 0.07) % 1 < 0.1:                     # a glint now and then
+                gx, gy = x + art.get_width() * 0.3, y + art.get_height() * 0.3
+                arm = self.u(1.6)
+                pygame.draw.line(field, (255, 250, 230), (gx - arm, gy), (gx + arm, gy), max(1, d // 3))
+                pygame.draw.line(field, (255, 250, 230), (gx, gy - arm), (gx, gy + arm), max(1, d // 3))
+        for barrel in s.barrels:
+            art = self.props.rolling(barrel.spin)
+            b = barrel.body
+            field.blit(art, (round(b.x * d - art.get_width() / 2), round(b.y * d - art.get_height())))
+
+    def pages(self) -> PageCards:
+        if self._pages is None:
+            self._pages = PageCards(self.d)
+        return self._pages
+
+    def _draw_page(self, field: pygame.Surface, index: int) -> None:
+        """The page being read, on its card over the dimmed room, and how to go on."""
+        veil = pygame.Surface(field.get_size(), pygame.SRCALPHA)
+        veil.fill((8, 8, 16, 120))
+        field.blit(veil, (0, 0))
+        pages = self.pages()
+        card = pages.card(index)
+        w, h = field.get_size()
+        y = max(self.u(6), (h - card.get_height()) // 2 - self.u(8))
+        field.blit(card, ((w - card.get_width()) // 2, y))
+        hint = f"PAGE {min(index + 1, len(pages))} OF {len(pages)}    FIRE: READ ON"
+        self.text.centred(field, hint, y + card.get_height() + self.u(5), HUD_LINE, self.px(0.5))
 
     def _hud(self, frame: pygame.Surface, game: Game) -> None:
         s, d = game.state, self.d
@@ -196,6 +282,11 @@ class Renderer:
         icon = Pose("stand")
         for i in range(min(s.lives, 6)):
             self.icons.blit(frame, "mei", icon, w - self.u(8 + i * 9), self.u(21))
+        if s.charms:
+            charm = self._charm_icon()
+            right = w - self.u(8 + min(s.lives, 6) * 9)
+            for i in range(s.charms):
+                frame.blit(charm, (right - (i + 1) * (charm.get_width() + self.u(1.5)), self.u(14)))
         if s.lives > 6:
             self.text.draw(frame, f"+{s.lives - 6}", w - self.u(70), self.u(12), TEXT, small)
 
@@ -216,7 +307,8 @@ class Renderer:
         self.text.centred(frame, title or "MONASTERY MAP", self.u(12), HUD_LINE, self.px(1))
         cleared = sum(1 for k in game.rooms if game.seals[k] and not game.seals_left(k))
         total = sum(1 for k in game.rooms if game.seals[k])
-        summary = f"ROOMS FOUND {len(s.visited)}/{len(game.rooms)}   CLEARED {cleared}/{total}"
+        summary = (f"ROOMS FOUND {len(s.visited)}/{len(game.rooms)}   CLEARED {cleared}/{total}   "
+                   f"PAGES {s.pages_read}/{len(self.pages())}")
         self.text.centred(frame, summary, self.u(26), DIM, self.px(0.5))
         seen = {t for k in s.visited for t in game.rooms[k].exits.values()} | s.visited
         cells = {k: pygame.Rect(ox + x * cw, oy + y * ch, cw, ch) for k, (x, y) in places.items() if k in seen}
@@ -283,17 +375,32 @@ class Renderer:
         return closed_in(room, None, last) or closed_in(other, None, 0)
 
 
+    def _charm_icon(self) -> pygame.Surface:
+        if self._charm_small is None:
+            art = self.props.treasure(Loot.CHARM)
+            self._charm_small = pygame.transform.smoothscale(art, (self.u(3.4), self.u(5.4)))
+        return self._charm_small
+
     # --------------------------------------------------------------- scenes
-    def _backdrop(self, theme: str, seed: int) -> pygame.Surface:
+    def _backdrop(self, theme: str, seed: int) -> Scene:
+        """A whole-screen backdrop for the title and the ending (calm: no volcano behind their peaks)."""
         key = f"{theme}{seed}"
         if key not in self._backdrops:
-            self._backdrops[key] = backdrop(theme, *self.size, seed, self.d)
+            calm = dataclasses.replace(self.life, volcano_chance=0.0)
+            self._backdrops[key] = backdrop_scene(theme, self.size, seed, self.d, calm)
         return self._backdrops[key]
+
+    def _scene(self, target: pygame.Surface, scene: Scene, time: float) -> None:
+        """A scene as it is at ``time``, or still when the backdrops do not move."""
+        if self.life.animate:
+            scene.draw(target, time)
+        else:
+            target.blit(scene.still(), (0, 0))
 
     def draw_title(self, frame: pygame.Surface, time: float, high_score: int) -> None:
         """The title, the backstory unrolling on a hanging scroll, and Mei Lee facing her foes."""
         d = self.d
-        frame.blit(self._backdrop("night", 7), (0, 0))
+        self._scene(frame, self._backdrop("night", 7), time)
         w, h = frame.get_size()
         peak = [(0, h), (self.u(70), self.u(128)), (self.u(160), self.u(70)), (self.u(250), self.u(126)), (w, h)]
         pygame.draw.polygon(frame, (22, 20, 44), peak)
@@ -328,7 +435,7 @@ class Renderer:
             self.text.draw(frame, f"HIGH {high_score:06d}", self.u(4), self.u(4), TEXT, self.px(0.75))
 
     def draw_victory(self, frame: pygame.Surface, game: Game, time: float) -> None:
-        frame.blit(self._backdrop("dusk", 11), (0, 0))
+        self._scene(frame, self._backdrop("dusk", 11), time)
         w, h = frame.get_size()
         peak = [(self.u(40), h), (self.u(160), self.u(122)), (self.u(280), h)]
         pygame.draw.polygon(frame, (70, 56, 92), peak)
