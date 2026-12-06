@@ -12,3 +12,6 @@ dist/
 *.bin
 shots/
 screenshots/
+/MeiLee.dist
+/MeiLee.installer-build
+MeiLee-setup.exe

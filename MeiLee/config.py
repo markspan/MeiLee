@@ -75,7 +75,7 @@ class GameConfig:
     """The run as a whole."""
 
     start_room: str = param("", "Room to start in (empty: the room holding the start marker).")
-    lives: int = param(4, "Lives at the start.", "lives")
+    lives: int = param(400, "Lives at the start.", "lives")
     extra_life_every: int = param(5000, "Points between extra lives.", "points")
     game_over_time: float = param(3.0, "How long GAME OVER shows before the title returns.", "s")
     victory_delay: float = param(2.0, "Pause between the Warden's defeat and the ending.", "s")
