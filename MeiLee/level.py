@@ -62,8 +62,15 @@ FLOOR = SOLID | {Tile.PLATFORM}           # what a figure, a lectern or a prop c
 FIGURE_MARKERS = frozenset({Marker.START, Marker.CROW, Marker.GOLEM, Marker.WARDEN, Marker.ARCHER,
                             Marker.CHARIOT})
 MARKER_CHARS = frozenset(m.value for m in Marker)
+#: Climbing aids that look different but climb like a ladder.
+NET, VINE = "%", "~"
+CLIMB_LOOKS = {"H": "ladder", NET: "net", VINE: "vine"}
+#: Optional per-room looks: brickwork and grass (the first of each is the default).
+BRICKS = ("ashlar", "rubble", "blocks", "herringbone")
+GRASSES = ("tufts", "flowers", "reeds", "clover")
+STYLE_KEYS = {"bricks": BRICKS, "grass": GRASSES, "backdrop": ("mountains", "temple")}
 _TILES = {**{t.value: t for t in Tile if t is not Tile.GATE}, **dict.fromkeys(GATE_GROUPS, Tile.GATE),
-          **dict.fromkeys(MARKER_CHARS, Tile.AIR)}
+          **dict.fromkeys(MARKER_CHARS, Tile.AIR), NET: Tile.LADDER, VINE: Tile.LADDER}
 
 
 def tile_of(char: str) -> Tile:
@@ -85,6 +92,11 @@ class Room:
     exits: dict[str, str] = field(default_factory=dict)       # side -> room key
     unlocks: frozenset[str] = frozenset()
     markers: tuple[tuple[Marker, int, int], ...] = ()          # (marker, column, row)
+    style: dict[str, str] = field(default_factory=dict)         # optional looks: bricks, grass, backdrop
+
+    def look(self, key: str) -> str:
+        """A style setting, or its default."""
+        return self.style.get(key, STYLE_KEYS[key][0])
 
     def char(self, column: int, row: int) -> str:
         return self.rows[row][column]
@@ -122,7 +134,11 @@ def parse_rooms(text: str) -> dict[str, Room]:
         rooms[current["key"]] = make_room(current["key"], settings.pop("name", current["key"]),
                                           settings.pop("theme", "outdoor"), current["rows"],
                                           {s: settings.pop(s) for s in SIDES if s in settings},
-                                          settings.pop("unlocks", "").replace(",", " ").split())
+                                          settings.pop("unlocks", "").replace(",", " ").split(),
+                                          {k: settings.pop(k) for k in STYLE_KEYS if k in settings})
+        for k, v in rooms[current["key"]].style.items():
+            if v not in STYLE_KEYS[k]:
+                raise LevelError(f"room {current['key']!r}: {k} must be one of {', '.join(STYLE_KEYS[k])}")
         if current["settings"]:
             raise LevelError(f"room {current['key']!r}: unknown settings {sorted(current['settings'])}")
 
@@ -158,12 +174,13 @@ def parse_rooms(text: str) -> dict[str, Room]:
     return rooms
 
 
-def make_room(key: str, name: str, theme: str, rows, exits: dict[str, str], unlocks) -> Room:
+def make_room(key: str, name: str, theme: str, rows, exits: dict[str, str], unlocks,
+              style: dict[str, str] | None = None) -> Room:
     """A room from its parts; markers are found in the map rows."""
     lines = tuple("".join(row) for row in rows)
     markers = tuple((Marker(ch), c, r) for r, line in enumerate(lines) for c, ch in enumerate(line)
                     if ch in MARKER_CHARS)
-    return Room(key, name, theme, lines, dict(exits), frozenset(unlocks), markers)
+    return Room(key, name, theme, lines, dict(exits), frozenset(unlocks), markers, dict(style or {}))
 
 
 def format_room(room: Room) -> str:
@@ -172,6 +189,7 @@ def format_room(room: Room) -> str:
     lines += [f"{side} = {room.exits[side]}" for side in SIDES if side in room.exits]
     if room.unlocks:
         lines.append(f"unlocks = {' '.join(sorted(room.unlocks))}")
+    lines += [f"{k} = {room.style[k]}" for k in STYLE_KEYS if k in room.style]
     return "\n".join(lines + [f"|{row}|" for row in room.rows])
 
 

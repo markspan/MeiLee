@@ -219,7 +219,8 @@ class Renderer:
         for col, row, kind in self._props_of(room):
             if (col, row) not in cleared:
                 art = self.props.crate(room.theme, col + row) if kind is Tile.CRATE else self.props.barrel(room.theme)
-                field.blit(art, (col * tile, row * tile))
+                # centred on its tile, standing on the tile's floor (big barrels overhang it)
+                field.blit(art, (col * tile + (tile - art.get_width()) // 2, (row + 1) * tile - art.get_height()))
         for col, row in game.books[room.key]:
             read = (col, row) in s.read[room.key]
             lectern = self.props.lectern(read)
