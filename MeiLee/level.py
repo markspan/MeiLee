@@ -47,6 +47,7 @@ class Marker(Enum):
     CROW = "c"
     GOLEM = "g"
     WARDEN = "W"
+    ARCHER = "t"         # a terracotta crossbowman
     BLADE = "b"
     BOOK = "s"           # a book on a lectern: a page of the chronicle
     PEACH = "f"          # a peach of long life: an extra life
@@ -57,7 +58,7 @@ PROPS = frozenset({Tile.CRATE, Tile.BARREL})
 SOLID = frozenset({Tile.STONE, Tile.VENT, Tile.GATE}) | PROPS
 FIXED = SOLID - PROPS                     # solid for good: stone, vents and gates
 FLOOR = SOLID | {Tile.PLATFORM}           # what a figure, a lectern or a prop can stand on
-FIGURE_MARKERS = frozenset({Marker.START, Marker.CROW, Marker.GOLEM, Marker.WARDEN})
+FIGURE_MARKERS = frozenset({Marker.START, Marker.CROW, Marker.GOLEM, Marker.WARDEN, Marker.ARCHER})
 MARKER_CHARS = frozenset(m.value for m in Marker)
 _TILES = {**{t.value: t for t in Tile if t is not Tile.GATE}, **dict.fromkeys(GATE_GROUPS, Tile.GATE),
           **dict.fromkeys(MARKER_CHARS, Tile.AIR)}

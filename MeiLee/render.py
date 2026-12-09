@@ -33,7 +33,7 @@ SCREEN_W, SCREEN_H = 320, 200          # units
 STATIC_ROOMS_KEPT = 6
 SHADOW_ALPHA = 90                      # opacity of the shadow under a figure on the ground
 HELD_BARREL = 62                       # units above a Golem's feet where the barrel it heaves sits
-STYLE = {Kind.CROW: "crow", Kind.GOLEM: "golem", Kind.WARDEN: "warden"}
+STYLE = {Kind.CROW: "crow", Kind.GOLEM: "golem", Kind.WARDEN: "warden", Kind.ARCHER: "archer"}
 Colour = tuple[int, int, int]
 
 HUD_BG = (14, 14, 24)
@@ -185,7 +185,8 @@ class Renderer:
                 x = (enemy.body.x + enemy.body.facing * 2) * d - barrel.get_width() / 2
                 field.blit(barrel, (round(x), round((enemy.body.y - HELD_BARREL) * d) - barrel.get_height()))
         for disc in s.discs:
-            sprite, (ax, ay) = self.figures.disc(int(t * 18))
+            sprite, (ax, ay) = (self.figures.bolt(disc.vx < 0) if disc.kind == "bolt"
+                                else self.figures.disc(int(t * 18)))
             field.blit(sprite, (round(disc.x * d - ax), round(disc.y * d - ay)))
         if player_visible(s.player, t):
             self.figures.blit(field, "mei", player_pose(s.player, t), s.player.body.x * d, s.player.body.y * d,

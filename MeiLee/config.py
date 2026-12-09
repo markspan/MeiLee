@@ -154,6 +154,15 @@ class EnemyConfig:
     warden_windup: float = param(0.4, "Dragon Warden's wind-up before a claw blow lands.", "s")
     warden_reach: int = param(22, "Reach of the Dragon Warden's claws beyond its body.", "px")
     warden_cooldown: float = param(1.2, "Time between the Dragon Warden's blows.", "s")
+    archer_hp: int = param(3, "Damage that knocks a terracotta archer down.", "hits")
+    archer_speed: float = param(28.0, "Terracotta archer walking speed.", "px/s")
+    archer_entry: float = param(1.5, "Time after entering a room before an archer marches in.", "s")
+    archer_keep_away: int = param(72, "Distance an archer likes to keep while shooting.", "px")
+    archer_shoot_every: float = param(2.4, "Time between an archer's crossbow bolts.", "s")
+    archer_windup: float = param(0.45, "Archer's wind-up before a butt-stroke lands.", "s")
+    archer_reach: int = param(14, "Reach of an archer's crossbow butt beyond its body.", "px")
+    archer_cooldown: float = param(1.5, "Time between an archer's close blows.", "s")
+    bolt_speed: float = param(170.0, "Speed of a crossbow bolt (it flies at chest height: duck).", "px/s")
     disc_speed: float = param(120.0, "Speed of the Dragon Warden's fireballs.", "px/s")
 
 
@@ -190,6 +199,7 @@ class ScoreConfig:
     hit: int = param(25, "Points per blow that lands without knocking down.", "points")
     crow_down: int = param(250, "Points for knocking a Crow down.", "points")
     golem_down: int = param(500, "Points for knocking a Golem down.", "points")
+    archer_down: int = param(350, "Points for knocking a terracotta archer down.", "points")
     warden_down: int = param(5000, "Points for defeating the Warden.", "points")
     gate: int = param(500, "Points when a set of gates opens.", "points")
     crate: int = param(50, "Points for smashing a crate.", "points")

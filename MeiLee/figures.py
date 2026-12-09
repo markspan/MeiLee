@@ -7,6 +7,8 @@
   bone mask, feathered shoulders and a staff.
 * **The Golem**: a hunched brute of mossy stone with boulder shoulders,
   huge fists and a glowing heart-stone.
+* **The terracotta archers**: soldiers of baked clay with traces of red and
+  green paint, lamellar armour, topknots and crossbows.
 * **The Dragon Warden**: a towering man-dragon in jade scales with a gold
   banded belly, antlers, whiskers, a red mane, a spined back and a tail,
   breathing fire.
@@ -586,6 +588,125 @@ def _weathered(materials: dict[str, Material]) -> dict[str, Material]:
     return {name: Material(tuple(grey(c) for c in m.ramp)) for name, m in materials.items()}  # type: ignore[misc]
 
 
+# ------------------------------------------------------------ Terracotta archer
+ARCHER_MATERIALS = {
+    "clay": Material(((70, 38, 26), (126, 72, 48), (174, 112, 78), (214, 160, 120))),
+    "armour": Material(((54, 34, 26), (98, 64, 46), (138, 98, 70), (180, 140, 104))),
+    "rivet": Material(((60, 40, 22), (110, 84, 46), (160, 128, 74), (206, 178, 120))),
+    "robe": Material(((52, 28, 34), (96, 52, 56), (140, 82, 80), (182, 122, 112))),   # faded red paint
+    "paint": Material(((24, 44, 50), (44, 80, 86), (70, 118, 118), (112, 160, 150))),  # faded green paint
+    "wood": Material(((40, 24, 12), (82, 52, 26), (126, 86, 46), (170, 124, 72))),
+    "bronze": Material(((58, 40, 18), (118, 86, 38), (176, 136, 64), (226, 192, 118)), shine=0.1),
+    "string": Material(((150, 140, 120),) * 4),
+    "eye": Material(((30, 16, 12),) * 4),
+}
+ARCHER_BUILD = Build(head=3.1, neck=1.2, torso=9.0, shoulder=3.8, hip=2.8, thigh=7.0, shin=6.8, ankle=1.2,
+                     upper_arm=5.0, forearm=4.6, foot=3.0)
+
+
+def crossbow(cv: Canvas, grip: Point, aim: float, layer: int, drawn: bool = True) -> None:
+    """A crossbow held at ``grip``, pointing ``aim`` degrees (0 = forward)."""
+    d = (math.cos(math.radians(aim)), -math.sin(math.radians(aim)))
+    n = (-d[1], d[0])
+    butt, nose = add(grip, d, -3.0), add(grip, d, 6.5)
+    cv.capsule(butt, nose, 0.7, 0.55, "wood", layer)                                  # stock
+    cv.capsule(add(grip, d, -0.6), add(add(grip, d, -0.6), n, -1.6), 0.35, 0.35, "bronze", layer)  # trigger
+    bow_mid = add(nose, d, -0.8)
+    tips = (add(add(bow_mid, n, 4.0), d, -1.6), add(add(bow_mid, n, -4.0), d, -1.6))
+    for tip in tips:
+        cv.capsule(bow_mid, tip, 0.5, 0.3, "wood", layer + 1)                         # bow arms
+    pull = add(grip, d, 0.4) if drawn else add(bow_mid, d, -1.2)
+    for tip in tips:
+        cv.capsule(tip, pull, 0.12, 0.12, "string", layer + 2)
+    if drawn:
+        cv.capsule(pull, add(nose, d, 1.4), 0.22, 0.18, "bronze", layer + 2)          # the bolt, loaded
+
+
+def _archer_arm(cv: Canvas, j: Joints, i: int, layer: int, dim: float) -> None:
+    s, e, w = j.shoulders[i], j.elbows[i], j.wrists[i]
+    cv.capsule(s, e, 1.3, 1.1, "robe", layer, dim)
+    cv.capsule(e, w, 1.0, 0.9, "clay", layer, dim)
+    cv.capsule(lerp(e, w, 0.8), w, 1.1, 1.0, "robe", layer, dim)                       # cuff
+    cv.ellipse(fist_at(j, i, 0.6), 1.1, 1.0, "clay", layer, dim=dim)
+
+
+def _lamellar(cv: Canvas, t: Frame, p: Frame, layer: int) -> None:
+    """Armour of small plates laced in rows, with bronze rivets."""
+    cv.polygon([t.at(-2.6, 1.8), t.at(2.8, 1.8), t.at(2.9, -2.0), p.at(2.6, 0.6), p.at(-2.4, 0.6),
+                t.at(-2.8, -2.0)], "armour", layer)
+    for row in range(4):
+        y = 1.0 - 1.4 * row
+        for col in range(4):
+            x = -1.9 + 1.3 * col + (0.6 if row % 2 else 0.0)
+            cv.ellipse(t.at(x, y), 0.18, 0.18, "rivet", layer + 1)
+        cv.capsule(t.at(-2.6, y - 0.7), t.at(2.8, y - 0.7), 0.08, 0.08, "clay", layer + 1)
+    cv.capsule(t.at(-2.4, 2.0), t.at(2.6, 2.0), 0.5, 0.5, "paint", layer + 1)          # painted collar
+
+
+def _archer_head(cv: Canvas, h: Frame, layer: int) -> None:
+    cv.ellipse(h.at(0.7, -0.1), 2.3, 2.6, "clay", layer, angle=h.angle)
+    cv.polygon([h.at(1.0, -1.2), h.at(2.8, -0.9), h.at(2.6, -2.2), h.at(1.2, -2.6)], "clay", layer)     # square jaw
+    cv.polygon([h.at(2.8, 0.2), h.at(3.3, -0.6), h.at(2.8, -0.7)], "clay", layer)                        # nose
+    cv.ellipse(h.at(-0.9, 1.3), 1.9, 1.5, "armour", layer + 1, angle=h.angle)                            # combed hair
+    for k in range(3):
+        cv.capsule(h.at(-2.2 + 0.8 * k, 2.4), h.at(-1.6 + 0.8 * k, 0.6), 0.08, 0.08, "rivet", layer + 2)
+    cv.ellipse(h.at(-1.2, 3.0), 1.1, 0.9, "armour", layer + 2)                                           # topknot
+    cv.capsule(h.at(-2.1, 2.7), h.at(-0.3, 3.2), 0.28, 0.28, "paint", layer + 3)                         # hair tie
+    if cv.detail >= 3:
+        cv.capsule(h.at(1.7, 0.25), h.at(2.5, 0.2), 0.18, 0.14, "eye", layer + 3)                        # calm eye
+        cv.capsule(h.at(1.5, 0.8), h.at(2.6, 0.75), 0.16, 0.1, "armour", layer + 3)                      # brow
+        cv.capsule(h.at(1.9, -1.0), h.at(2.9, -0.9), 0.2, 0.12, "armour", layer + 3)                     # moustache
+    else:
+        cv.pixel(h.at(2.1, 0.25), "eye")
+
+
+def draw_archer(cv: Canvas, j: Joints, rig: Rig, b: Build) -> None:
+    p, t, h = frames(j)
+    trousers, shin, shoe = ("robe", 1.9, 1.6), ("clay", 1.4, 1.1), ("armour", 1.2, 0.9)
+    leg(cv, j, 1, 10, FAR, trousers, shin, shoe)
+    _archer_arm(cv, j, 1, 12, FAR)
+    # long robe skirt under the armour
+    bottom, side, _ = flap(j, 1, b.thigh * 0.85, 0.3)
+    cv.polygon([p.at(-2.8, 1.0), p.at(2.8, 1.0), add(bottom, side, 2.6), add(bottom, side, -2.8)], "robe", 18)
+    _lamellar(cv, t, p, 20)
+    cv.capsule(p.at(-2.6, 0.9), p.at(2.6, 0.9), 0.7, 0.7, "paint", 23)                                  # sash
+    leg(cv, j, 0, 30, 1.0, trousers, shin, shoe)
+    bottom, side, _ = flap(j, 0, b.thigh * 0.8, 0.3)
+    cv.polygon([p.at(-1.0, 1.0), p.at(2.8, 1.0), add(bottom, side, 2.4), add(bottom, side, -1.6)], "robe", 32)
+    cv.capsule(t.at(0.0, 0.4), j.neck, 1.1, 1.0, "clay", 33)
+    _archer_head(cv, h, 34)
+    if rig.holding:                                    # the crossbow, levelled from the shoulder
+        grip = fist_at(j, 0, 0.6)
+        crossbow(cv, grip, -rig.weapon, 42, drawn=rig.flow < 50)
+    _archer_arm(cv, j, 0, 44, 1.0)
+
+
+ARCHER_STAND = Rig(lean=2, thigh=(14, -10), knee=(8, 6), shoulder=(70, 60), elbow=(20, 40), weapon=0, flow=10)
+ARCHER_MOVES: dict[str, tuple[Rig, ...]] = {
+    "stand": breathe(ARCHER_STAND, depth=0.012),
+    "run": walk_cycle(8, stride=20, knee_lift=26, lean=4, arm=4, elbow=40, flow=20),
+    "windup": (Rig(lean=-10, thigh=(26, -18), knee=(14, 8), shoulder=(150, 120), elbow=(30, 40), weapon=-60,
+                   flow=20),),
+    "strike": (Rig(lean=16, head=-6, thigh=(34, -24), knee=(20, 8), shoulder=(70, 30), elbow=(10, 30), weapon=-20,
+                   flow=40),),
+    "shoot": (Rig(lean=-4, thigh=(18, -14), knee=(10, 8), shoulder=(84, 74), elbow=(6, 24), weapon=0, flow=60),),
+    "stagger": (Rig(lean=-18, head=14, thigh=(-8, 14), knee=(14, 6), shoulder=(40, 90), elbow=(50, 40), tilt=-5,
+                    weapon=30, flow=50),),
+    "down": (Rig(lean=0, head=-12, thigh=(22, 8), knee=(34, 14), foot=(30, 30), shoulder=(140, 100), elbow=(22, 34),
+                 tilt=-90, flow=90, holding=False),),
+    "fall": (Rig(lean=4, thigh=(24, -10), knee=(30, 20), shoulder=(100, 50), elbow=(30, 30), weapon=30, flow=90),),
+    "climb": CLIMB,
+}
+
+
+def bolt_shape(cv: Canvas, layer: int) -> None:
+    """A crossbow bolt flying right: bronze head, wooden shaft, fletching."""
+    cv.capsule((-5.0, 0.0), (3.0, 0.0), 0.3, 0.3, "wood", layer)
+    cv.polygon([(3.0, -0.8), (5.0, 0.0), (3.0, 0.8)], "bronze", layer + 1)
+    cv.polygon([(-5.0, 0.0), (-3.6, -1.0), (-2.8, 0.0)], "paint", layer + 1)
+    cv.polygon([(-5.0, 0.0), (-3.6, 1.0), (-2.8, 0.0)], "paint", layer + 1)
+
+
 # -------------------------------------------------------------- characters
 SOLE = 1.6                           # units the soles reach below the feet
 
@@ -646,6 +767,7 @@ CHARACTERS = {
     "golem": Character(GOLEM_BUILD, GOLEM_MATERIALS, draw_golem, GOLEM_MOVES, (124, 82), 74, GOLEM_SCALE),
     "golem_statue": Character(GOLEM_BUILD, _weathered(GOLEM_MATERIALS), draw_golem, {"stand": (GOLEM_STATUE,)},
                               (124, 82), 74, GOLEM_SCALE),
+    "archer": Character(ARCHER_BUILD, ARCHER_MATERIALS, draw_archer, ARCHER_MOVES, (88, 60), 52),
     "warden": Character(WARDEN_BUILD, WARDEN_MATERIALS, draw_warden, WARDEN_MOVES, (124, 84), 74),
 }
 
@@ -672,6 +794,7 @@ class FigureDrawer:
         self._pending = [(style, name, k) for style, c in CHARACTERS.items() for name, rigs in c.moves.items()
                          for k in range(len(rigs))]
         self._discs: list[tuple[pygame.Surface, tuple[int, int]]] = []
+        self._bolts: list[tuple[pygame.Surface, tuple[int, int]]] = []
 
     def figure(self, style: str, pose: Pose, flash: bool = False) -> tuple[pygame.Surface, tuple[int, int]]:
         """The sprite for a pose and the pixel of its feet's centre."""
@@ -703,6 +826,16 @@ class FigureDrawer:
                 fireball(canvas, (0.0, 0.0), (0.0, 0.5, 0.9, 0.4)[k], 0)
                 self._discs.append((canvas.to_surface(), (9 * self.detail, 6 * self.detail)))
         return self._discs[spin % 4]
+
+    def bolt(self, left: bool) -> tuple[pygame.Surface, tuple[int, int]]:
+        """A crossbow bolt in flight."""
+        if not self._bolts:
+            canvas = Canvas(12, 4, (6, 2), ARCHER_MATERIALS, self.detail)
+            bolt_shape(canvas, 0)
+            right = canvas.to_surface()
+            self._bolts = [(right, (6 * self.detail, 2 * self.detail)),
+                           (pygame.transform.flip(right, True, False), (6 * self.detail, 2 * self.detail))]
+        return self._bolts[1 if left else 0]
 
     def warm(self, budget: float) -> bool:
         """Render waiting sprites for up to ``budget`` seconds; True once all are ready."""

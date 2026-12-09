@@ -78,3 +78,16 @@ def test_leaving_a_room_sends_its_enemies_away() -> None:
     g.state.player.body.x = 318
     run(g, Controls(right=True), 0.1)
     assert g.state.room == "b" and not g.state.enemies
+
+
+def test_a_terracotta_archer_shoots_bolts_that_a_duck_avoids() -> None:
+    standing = game(room("a", [".....P..............t", FLOOR]), overrides=("enemies.archer_entry=0",))
+    lives = standing.state.lives
+    run(standing, Controls(), 3.0)
+    assert any(e.kind is Kind.ARCHER for e in standing.state.enemies)
+    assert standing.state.lives < lives or standing.state.player.mode is Mode.DOWN
+
+    ducking = game(room("a", [".....P..............t", FLOOR]), overrides=("enemies.archer_entry=0",))
+    lives = ducking.state.lives
+    run(ducking, Controls(down=True), 3.0)
+    assert ducking.state.lives == lives and ducking.state.player.mode is not Mode.DOWN
