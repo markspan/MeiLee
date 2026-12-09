@@ -33,7 +33,8 @@ SCREEN_W, SCREEN_H = 320, 200          # units
 STATIC_ROOMS_KEPT = 6
 SHADOW_ALPHA = 90                      # opacity of the shadow under a figure on the ground
 HELD_BARREL = 62                       # units above a Golem's feet where the barrel it heaves sits
-STYLE = {Kind.CROW: "crow", Kind.GOLEM: "golem", Kind.WARDEN: "warden"}
+STYLE = {Kind.CROW: "crow", Kind.GOLEM: "golem", Kind.WARDEN: "warden", Kind.ARCHER: "archer",
+         Kind.CHARIOT: "chariot"}
 Colour = tuple[int, int, int]
 
 HUD_BG = (14, 14, 24)
@@ -177,14 +178,16 @@ class Renderer:
             if b.grounded:
                 self._shadow(field, b.x * d, b.y * d, b.half_width * 2 + 8)
         for enemy in s.enemies:
-            self.figures.blit(field, STYLE[enemy.kind], enemy_pose(enemy, t), enemy.body.x * d, enemy.body.y * d,
+            style = "golem_statue" if enemy.mode is Mode.STATUE else STYLE[enemy.kind]
+            self.figures.blit(field, style, enemy_pose(enemy, t), enemy.body.x * d, enemy.body.y * d,
                               enemy_flash(enemy))
             if enemy.mode is Mode.WINDUP and enemy.action == "barrel":     # a barrel held overhead
                 barrel = self.props.barrel(room.theme)
                 x = (enemy.body.x + enemy.body.facing * 2) * d - barrel.get_width() / 2
                 field.blit(barrel, (round(x), round((enemy.body.y - HELD_BARREL) * d) - barrel.get_height()))
         for disc in s.discs:
-            sprite, (ax, ay) = self.figures.disc(int(t * 18))
+            sprite, (ax, ay) = (self.figures.bolt(disc.vx < 0) if disc.kind == "bolt"
+                                else self.figures.disc(int(t * 18)))
             field.blit(sprite, (round(disc.x * d - ax), round(disc.y * d - ay)))
         if player_visible(s.player, t):
             self.figures.blit(field, "mei", player_pose(s.player, t), s.player.body.x * d, s.player.body.y * d,
@@ -216,7 +219,8 @@ class Renderer:
         for col, row, kind in self._props_of(room):
             if (col, row) not in cleared:
                 art = self.props.crate(room.theme, col + row) if kind is Tile.CRATE else self.props.barrel(room.theme)
-                field.blit(art, (col * tile, row * tile))
+                # centred on its tile, standing on the tile's floor (big barrels overhang it)
+                field.blit(art, (col * tile + (tile - art.get_width()) // 2, (row + 1) * tile - art.get_height()))
         for col, row in game.books[room.key]:
             read = (col, row) in s.read[room.key]
             lectern = self.props.lectern(read)

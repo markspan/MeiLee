@@ -28,7 +28,7 @@ def test_a_crow_climbs_a_ladder_to_reach_mei() -> None:
 
 def test_a_golem_drops_off_a_ledge_to_reach_mei_lee_below() -> None:
     rows = ["."] * 4 + [".........................g", "....................##########"] + ["."] * 5 + [".P", FLOOR]
-    g = game(room("a", rows), overrides=("enemies.golem_entry=0", "enemies.golem_barrel_every=0"))
+    g = game(room("a", rows), overrides=("enemies.golem_statues=false", "enemies.golem_barrel_every=0"))
     run(g, Controls(), 6.0)
     golem = g.state.enemies[0]
     assert golem.kind is Kind.GOLEM
@@ -41,14 +41,32 @@ def test_enemies_turn_to_face_mei() -> None:
     assert g.state.enemies[0].body.facing == 1
 
 
-def test_enemies_appear_after_their_entry_time() -> None:
-    g = game(room("a", [".....P.......c..g", FLOOR]), overrides=("enemies.crow_entry=1", "enemies.golem_entry=2"))
+def test_crows_appear_after_their_entry_time_golems_stand_as_statues() -> None:
+    g = game(room("a", [".....P.......c..........g", FLOOR]), overrides=("enemies.crow_entry=1",))
     run(g, Controls(down=True), 0.9)
-    assert not g.state.enemies
+    assert [(e.kind, e.mode) for e in g.state.enemies] == [(Kind.GOLEM, Mode.STATUE)]
     run(g, Controls(down=True), 0.2)
-    assert [e.kind for e in g.state.enemies] == [Kind.CROW]
-    run(g, Controls(down=True), 1.0)
     assert {e.kind for e in g.state.enemies} == {Kind.CROW, Kind.GOLEM}
+
+
+def test_a_golem_statue_cannot_be_hurt_and_wakes_when_mei_lee_passes() -> None:
+    g = game(room("a", [".....P....................g", FLOOR]))
+    run(g, Controls(), 0.05)
+    golem = g.state.enemies[0]
+    assert golem.mode is Mode.STATUE
+    p = g.state.player.body
+    p.x = golem.body.x - 12
+    g._player_strikes((p.x, p.y - 30, golem.body.x + 20, p.y), 5)
+    assert golem.hp == g._max_hp(Kind.GOLEM)                       # stone takes no damage
+    p.x = golem.body.x - 120
+    run(g, Controls(), 0.5)
+    assert golem.mode is Mode.STATUE                                # asleep while she is far off
+    p.x = golem.body.x - 30
+    run(g, Controls(), STEP)
+    assert golem.mode is Mode.STAGGER                               # shaking off the stone
+    run(g, Controls(down=True), 1.5)
+    assert golem.mode is not Mode.STATUE
+
 
 
 def test_leaving_a_room_sends_its_enemies_away() -> None:
@@ -60,3 +78,33 @@ def test_leaving_a_room_sends_its_enemies_away() -> None:
     g.state.player.body.x = 318
     run(g, Controls(right=True), 0.1)
     assert g.state.room == "b" and not g.state.enemies
+
+
+def test_a_terracotta_archer_shoots_bolts_that_a_duck_avoids() -> None:
+    standing = game(room("a", [".....P..............t", FLOOR]), overrides=("enemies.archer_entry=0",))
+    lives = standing.state.lives
+    run(standing, Controls(), 3.0)
+    assert any(e.kind is Kind.ARCHER for e in standing.state.enemies)
+    assert standing.state.lives < lives or standing.state.player.mode is Mode.DOWN
+
+    ducking = game(room("a", [".....P..............t", FLOOR]), overrides=("enemies.archer_entry=0",))
+    lives = ducking.state.lives
+    run(ducking, Controls(down=True), 3.0)
+    assert ducking.state.lives == lives and ducking.state.player.mode is not Mode.DOWN
+
+
+def test_the_war_chariot_races_wall_to_wall_and_tramples() -> None:
+    rows = ["#.......R..............................#", "#....P.................................#",
+            "########################################"]
+    g = game(room("a", rows), overrides=("enemies.chariot_entry=0", "enemies.chariot_shoot_every=999"))
+    run(g, Controls(), 0.1)
+    chariot = next(e for e in g.state.enemies if e.kind is Kind.CHARIOT)
+    lives, x0 = g.state.lives, chariot.body.x
+    run(g, Controls(down=True), 0.5)
+    assert chariot.body.x != x0
+    assert g.state.lives < lives or g.state.player.mode is Mode.DOWN     # run over while ducking
+    seen = set()
+    for _ in range(300):
+        run(g, Controls(), STEP)
+        seen.add(chariot.body.facing)
+    assert seen == {1, -1}                                               # it turned at a wall

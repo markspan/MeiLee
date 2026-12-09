@@ -92,13 +92,13 @@ def test_ducking_beats_the_crows_high_swing_but_not_the_golems_low_punch() -> No
     assert g.state.lives == lives
     assert any(e.kind is Kind.CROW for e in g.state.enemies)
 
-    g = game(room("a", [".....P..........g", FLOOR]), overrides=("enemies.golem_entry=0",))
+    g = game(room("a", [".....P..........g", FLOOR]), overrides=("enemies.golem_statues=false",))
     run(g, Controls(down=True), 4.0)
     assert g.state.lives < lives
 
 
 def test_a_blow_knocks_mei_down_then_she_blinks_unhurt() -> None:
-    g = game(room("a", [".....P..........g", FLOOR]), overrides=("enemies.golem_entry=0",))
+    g = game(room("a", [".....P..........g", FLOOR]), overrides=("enemies.golem_statues=false",))
     lives = g.state.lives
     while g.state.player.mode is not Mode.DOWN:
         g.update(Controls(), STEP)
@@ -110,7 +110,7 @@ def test_a_blow_knocks_mei_down_then_she_blinks_unhurt() -> None:
 
 
 def test_losing_the_last_life_ends_the_game() -> None:
-    g = game(room("a", [".....P..........g", FLOOR]), overrides=("enemies.golem_entry=0", "game.lives=1"))
+    g = game(room("a", [".....P..........g", FLOOR]), overrides=("enemies.golem_statues=false", "game.lives=1"))
     events = run(g, Controls(), 6.0)
     assert g.state.phase is Phase.GAME_OVER
     assert "game over" in events

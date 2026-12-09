@@ -52,7 +52,11 @@ game draws at 1280 x 800 and fits its window to the screen.
   room's seed, so any moment can be drawn again. The `[backdrop]` settings
   tune it all, and `backdrop.animate = false` keeps the backdrops still.
 * **Tiles** are drawn per theme with bevelled bricks, grass, snow, moss or
-  frost on exposed tops, and bamboo, rope or lacquered ladders.
+  frost on exposed tops, and bamboo, rope or lacquered ladders. Rooms can
+  choose their brickwork (`bricks`: ashlar, rubble, large blocks,
+  herringbone) and grass (`grass`: tufts, flowers, reeds, clover); climbing
+  nets (`%`) and vines (`~`) climb exactly like ladders (`H`). The summit's
+  `backdrop = temple` paints a distant pagoda on the far peaks.
 * **Figures** are rigged skeletons (`poses.py`) dressed in lit capsules,
   ellipses and polygons (`figures.py`) and rendered to pixel art
   (`raster.py`): rasterised above the final resolution, shaded, reduced to

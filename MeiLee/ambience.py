@@ -379,9 +379,10 @@ class Scene:
         return self._still
 
 
-def backdrop_scene(theme: str, size: tuple[int, int], seed: int, d: int, cfg: BackdropConfig) -> Scene:
+def backdrop_scene(theme: str, size: tuple[int, int], seed: int, d: int, cfg: BackdropConfig,
+                   temple: bool = False) -> Scene:
     """A backdrop for a theme with its moving parts (no tiles)."""
-    layers = backdrop_layers(theme, *size, seed, d, cfg.volcano_chance)
+    layers = backdrop_layers(theme, *size, seed, d, cfg.volcano_chance, temple)
     scene = Scene(layers)
     p = PALETTES[theme]
     wind = 1.0 if seed % 2 else -1.0
@@ -411,6 +412,7 @@ def backdrop_scene(theme: str, size: tuple[int, int], seed: int, d: int, cfg: Ba
 def room_scene(room: Room, d: int, cfg: BackdropConfig) -> Scene:
     """A room's backdrop, its moving parts and its tiles."""
     t = TILE * d
-    scene = backdrop_scene(room.theme, (COLUMNS * t, ROWS * t), room_seed(room), d, cfg)
+    scene = backdrop_scene(room.theme, (COLUMNS * t, ROWS * t), room_seed(room), d, cfg,
+                           temple=room.look("backdrop") == "temple")
     scene.tiles = paint_tiles(room, d)
     return scene

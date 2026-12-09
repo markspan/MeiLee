@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import copy
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pygame
@@ -68,13 +68,15 @@ from .scenery import PALETTES, BladeArt, TileArt, draw_seal, mix, render_static,
 from .world import Game, Phase
 
 PALETTE: tuple[tuple[str, str], ...] = (
-    (".", "AIR"), ("#", "STONE"), ("=", "PLATFORM"), ("H", "LADDER"), ("^", "SPIKES"), ("o", "SEAL"),
-    ("v", "VENT"), ("b", "BLADE"), ("c", "CROW"), ("g", "GOLEM"), ("W", "WARDEN"), ("P", "START"),
+    (".", "AIR"), ("#", "STONE"), ("=", "PLATFORM"), ("H", "LADDER"), ("%", "NET"), ("~", "VINE"),
+    ("^", "SPIKES"), ("o", "SEAL"),
+    ("v", "VENT"), ("b", "BLADE"), ("c", "CROW"), ("g", "GOLEM"), ("W", "WARDEN"), ("t", "ARCHER"), ("R", "CHARIOT"),
+    ("P", "START"),
     ("x", "CRATE"), ("k", "BARREL"), ("s", "BOOK"), ("f", "PEACH"), ("a", "CHARM"),
     *((g, f"GATE {g}") for g in GATE_GROUPS),
 )
 NUMBER_KEYS = ".#=H^ovbcg"                  # 1 2 3 4 5 6 7 8 9 0
-FIGURES = {"c": "crow", "g": "golem", "W": "warden", "P": "mei"}
+FIGURES = {"c": "crow", "g": "golem", "W": "warden", "t": "archer", "R": "chariot", "P": "mei"}
 TREASURES = {"f": Loot.PEACH, "a": Loot.CHARM}
 ONLY_ONE = {"P": "start", "W": "Warden"}   # placing one elsewhere removes the old one
 PANEL_W, TOP_BAR, BOTTOM_BAR = 300, 40, 100
@@ -93,13 +95,15 @@ class Draft:
     rows: list[list[str]]
     exits: dict[str, str]
     unlocks: set[str]
+    style: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def from_room(cls, room: Room) -> Draft:
-        return cls(room.key, room.name, room.theme, [list(r) for r in room.rows], dict(room.exits), set(room.unlocks))
+        return cls(room.key, room.name, room.theme, [list(r) for r in room.rows], dict(room.exits), set(room.unlocks),
+                   dict(room.style))
 
     def room(self) -> Room:
-        return make_room(self.key, self.name, self.theme, self.rows, self.exits, self.unlocks)
+        return make_room(self.key, self.name, self.theme, self.rows, self.exits, self.unlocks, self.style)
 
 
 def editor_detail(default: int = 3) -> int:

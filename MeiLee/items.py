@@ -30,8 +30,8 @@ from .physics import Body
 
 TREASURE_HALF = 3.0                    # half width of a treasure's box (px)
 TREASURE_HEIGHT = 6.0                  # height of a treasure's box (px)
-BARREL_HALF = 3.5                      # half width of a rolling barrel (px)
-BARREL_HEIGHT = 7.0                    # height of a rolling barrel (px)
+BARREL_HALF = 5.0                      # half width of a rolling barrel (px)
+BARREL_HEIGHT = 10.0                   # height of a rolling barrel (px)
 BURST_LIFE = 1.2                       # how long a burst of splinters, staves or sparkles lasts (s)
 
 

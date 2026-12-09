@@ -14,7 +14,7 @@ from .world import Enemy, Kind, Mode, Player
 
 RUN_FRAMES = 8
 RUN_CYCLE = 0.5                     # s for Mei Lee's full running stride
-ENEMY_CYCLE = {Kind.CROW: 0.55, Kind.GOLEM: 1.0, Kind.WARDEN: 1.1}
+ENEMY_CYCLE = {Kind.CROW: 0.55, Kind.GOLEM: 1.0, Kind.WARDEN: 1.1, Kind.ARCHER: 0.9, Kind.CHARIOT: 0.45}
 CLIMB_FRAMES = 4
 CLIMB_FRAME_TIME = 0.13             # s per climbing frame
 BREATH_FRAMES = 4
@@ -86,6 +86,8 @@ def enemy_pose(enemy: Enemy, time: float = 0.0) -> Pose:
     b = enemy.body
     f = b.facing
     match enemy.mode:
+        case Mode.STATUE:
+            return Pose("stand", 0, f)
         case Mode.RUN:
             return Pose("run", _cycle(enemy.anim, ENEMY_CYCLE[enemy.kind], RUN_FRAMES), f)
         case Mode.CLIMB:
@@ -95,6 +97,8 @@ def enemy_pose(enemy: Enemy, time: float = 0.0) -> Pose:
         case Mode.AIR:
             return Pose("leap" if b.vy < -RISE_SPEED else "fall", 0, f)
         case Mode.STRIKE:
+            if enemy.kind is Kind.ARCHER and enemy.timer > 0.15:
+                return Pose("shoot", 0, f)
             if enemy.kind is Kind.WARDEN and enemy.throws and enemy.timer > 0.15:
                 return Pose("throw", 0 if enemy.anim < THROW_COCK else 1, f)
             return Pose("strike", 0, f)

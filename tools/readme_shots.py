@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 import pygame  # noqa: E402
 
 from MeiLee.config import load_config  # noqa: E402
-from MeiLee.figures import CHARACTERS, WARDEN_MATERIALS, disc  # noqa: E402
+from MeiLee.figures import CHARACTERS, WARDEN_MATERIALS, fireball  # noqa: E402
 from MeiLee.level import load_rooms, rooms_file  # noqa: E402
 from MeiLee.raster import Canvas  # noqa: E402
 from MeiLee.render import Renderer  # noqa: E402
@@ -34,7 +34,7 @@ from MeiLee.world import Controls, Game, Kind, Mode  # noqa: E402
 
 OUT = ROOT / "docs" / "images"
 STEP = 1 / 50
-QUICK_FOES = ("enemies.crow_entry=0", "enemies.golem_entry=0")
+QUICK_FOES = ("enemies.crow_entry=0", "enemies.golem_statues=false", "enemies.archer_entry=0")
 ART = 10                     # pixels per world unit in the banner and portraits (the game draws at 4)
 
 
@@ -97,7 +97,7 @@ def terraces() -> None:
 
 def forge() -> None:
     """Fire vents in the Mountain Forge, a Golem on the ledge, a Crow closing in."""
-    g = game("forge", 3, 15, "enemies.crow_entry=0.1", "enemies.golem_entry=0.1")
+    g = game("forge", 3, 15, "enemies.crow_entry=0.1", "enemies.golem_statues=false")
     for _ in range(400):
         run(g, Controls(), 1)
         hold_off(g)
@@ -128,7 +128,7 @@ def steps() -> None:
 
 
 def summit() -> None:
-    """The Warden's ring blade flies high; Mei Lee ducks under it."""
+    """The Dragon Warden's fire flies high; Mei Lee ducks under it as the war chariot circles."""
     g = game("summit", 15, 15, "enemies.warden_throw_every=0.8")
     for _ in range(600):
         run(g, Controls(down=True), 1)
@@ -152,7 +152,7 @@ def storehouse() -> None:
 
 def golem() -> None:
     """A Golem heaves a barrel overhead to roll at Mei Lee in the Monks' Dormitory."""
-    g = game("dormitory", 14, 15, "enemies.golem_entry=0", "enemies.crow_entry=99")
+    g = game("dormitory", 14, 15, "enemies.golem_statues=false", "enemies.crow_entry=99")
     for _ in range(600):
         run(g, Controls(), 1)
         big = next((e for e in g.state.enemies if e.kind is Kind.GOLEM), None)
@@ -213,15 +213,15 @@ def place(surface: pygame.Surface, style: str, move: str, frame: int, x: float, 
     surface.blit(sprite, (round(left), round(ground - lift * ART - ay)))
 
 
-def ring_blade(surface: pygame.Surface, x: float, y: float) -> None:
-    """The Warden's ring blade flying left, centred on (x, y), with streaks behind it."""
-    for k, alpha in enumerate((70, 45, 25)):
-        streak = pygame.Surface((14 * ART, max(1, ART // 3)), pygame.SRCALPHA)
-        streak.fill((255, 226, 160, alpha))
-        surface.blit(streak, (round(x + 2 * ART + k * 3 * ART), round(y + (k - 1) * 2.5 * ART)))
-    canvas = Canvas(12, 12, (6, 6), WARDEN_MATERIALS, ART)
-    disc(canvas, (0.0, 0.0), 0.6, 0)
-    surface.blit(canvas.to_surface(), (round(x - 6 * ART), round(y - 6 * ART)))
+def dragon_fire(surface: pygame.Surface, x: float, y: float) -> None:
+    """A ball of the Dragon Warden's fire flying left, centred on (x, y), with sparks behind it."""
+    for k, alpha in enumerate((80, 50, 30)):
+        streak = pygame.Surface((12 * ART, max(1, ART // 2)), pygame.SRCALPHA)
+        streak.fill((255, 170, 70, alpha))
+        surface.blit(streak, (round(x + 2 * ART + k * 3 * ART), round(y + (k - 1) * 2.0 * ART)))
+    canvas = Canvas(16, 12, (9, 6), WARDEN_MATERIALS, ART)
+    fireball(canvas, (0.0, 0.0), 0.6, 0)
+    surface.blit(pygame.transform.flip(canvas.to_surface(), True, False), (round(x - 7 * ART), round(y - 6 * ART)))
 
 
 def title_lettering(surface: pygame.Surface, text: str, y: int, fill: float = 0.86) -> None:
@@ -238,11 +238,12 @@ def cast() -> None:
     """Mei Lee and her foes at dusk under the game's title."""
     surface, ground = stage("dusk", 1800, 860, seed=7)
     title_lettering(surface, "The Adventures of Mei Lee", 3 * ART)
-    place(surface, "mei", "kick", 1, 330, ground, lift=7)
-    place(surface, "crow", "windup", 0, 660, ground, facing=-1)
-    place(surface, "golem", "windup", 0, 1060, ground, facing=-1)
-    place(surface, "warden", "throw", 1, 1590, ground, facing=-1)
-    ring_blade(surface, 1330, ground - 34 * ART)
+    place(surface, "mei", "kick", 1, 260, ground, lift=7)
+    place(surface, "crow", "windup", 0, 560, ground, facing=-1)
+    place(surface, "archer", "shoot", 0, 820, ground, facing=-1)
+    place(surface, "golem", "windup", 0, 1130, ground, facing=-1)
+    place(surface, "warden", "throw", 1, 1620, ground, facing=-1)
+    dragon_fire(surface, 1380, ground - 38 * ART)
     save("cast", surface)
 
 
@@ -257,7 +258,9 @@ def portraits() -> None:
     portrait("portrait_mei", "outdoor", 3, "mei", "stand", 0)
     portrait("portrait_crow", "dusk", 11, "crow", "windup", 0, -1)
     portrait("portrait_golem", "cave", 8, "golem", "windup", 0, -1)
-    portrait("portrait_warden", "night", 2, "warden", "throw", 0, -1)
+    portrait("portrait_warden", "night", 2, "warden", "throw", 1, -1)
+    portrait("portrait_archer", "dusk", 5, "archer", "shoot", 0, -1)
+    portrait("portrait_chariot", "outdoor", 9, "chariot", "run", 2, -1)
 
 
 def editor() -> None:

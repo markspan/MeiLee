@@ -19,7 +19,7 @@ from dataclasses import dataclass
 import numpy as np
 import pygame
 
-from .level import COLUMNS, ROWS, SOLID, TILE, Room, Tile
+from .level import CLIMB_LOOKS, COLUMNS, ROWS, SOLID, TILE, Room, Tile
 
 Colour = tuple[int, int, int]
 
@@ -154,13 +154,15 @@ def backdrop(theme: str, w: int, h: int, seed: int, detail: int, volcano_chance:
     return backdrop_layers(theme, w, h, seed, detail, volcano_chance).still()
 
 
-def backdrop_layers(theme: str, w: int, h: int, seed: int, detail: int, volcano_chance: float = 0.0) -> Layers:
+def backdrop_layers(theme: str, w: int, h: int, seed: int, detail: int, volcano_chance: float = 0.0,
+                    temple: bool = False) -> Layers:
     """The painted background of a room (or a title screen), in layers.
 
     Soft light and texture are painted small and smoothed up; the crisp shapes
     (sun and moon, mountains, stars, pillars, windows) are drawn full size.
     ``volcano_chance`` is the chance that an open-air backdrop has a smoking
-    volcano among its far mountains (the seed decides).
+    volcano among its far mountains (the seed decides); ``temple`` puts a
+    distant temple on a far peak.
     """
     p = PALETTES[theme]
     nrng = np.random.default_rng(seed)
@@ -191,7 +193,7 @@ def backdrop_layers(theme: str, w: int, h: int, seed: int, detail: int, volcano_
             pygame.draw.circle(surface, shade(p.light, 0.9), (cx - radius * 0.3, cy + radius * 0.35), radius * 0.2)
     if p.kind == "sky":
         volcano = random.Random(seed * 7 + 3)
-        return _sky_layers(surface, p, rng, detail, volcano if volcano.random() < volcano_chance else None)
+        return _sky_layers(surface, p, rng, detail, volcano if volcano.random() < volcano_chance else None, temple)
     if p.kind == "cave":
         crystals = _crystal_spots(w, h, seed)
         _cave_scenery(surface, p, rng, detail, crystals)
@@ -216,7 +218,7 @@ def _sky_glow(rgb: np.ndarray, p: Palette, rng: random.Random, d: float) -> tupl
 
 
 def _sky_layers(sky: pygame.Surface, p: Palette, rng: random.Random, d: int,
-                volcano: random.Random | None) -> Layers:
+                volcano: random.Random | None, temple: bool = False) -> Layers:
     """Stars or clouds on the sky; mountains, haze and pines on a clear land layer in front."""
     w, h = sky.get_size()
     clouds = []
@@ -249,10 +251,56 @@ def _sky_layers(sky: pygame.Surface, p: Palette, rng: random.Random, d: int,
         if k == 0 and volcano is not None:
             crater = _volcano(sky, land, ridge, colour, lit, p, volcano, d)
             top = min(top, crater[1])
+        if k == 0 and temple:
+            top = min(top, _temple(land, ridge, colour, lit, p, d))
         _haze(land, int(top), h, p.bottom, 0.5 - 0.15 * k)
         if k == layers - 1 and p.cap_kind in ("grass", "snow"):
             _pines(land, ridge, shade(colour, 0.8), rng, d)
     return Layers(sky, land, tuple(clouds), crater)
+
+
+def _temple(land: pygame.Surface, ridge: list[tuple[float, float]], colour, lit, p: Palette, d: int) -> float:
+    """A temple on the highest far peak: a walled hall and a five-tiered pagoda; returns its top."""
+    w, _ = land.get_size()
+    peak_x, peak_y = min(((x, y) for x, y in ridge if 0.25 * w < x < 0.85 * w), key=lambda q: q[1])
+    body, roof = shade(colour, 0.82), shade(colour, 0.68)
+    u = 1.6 * d                                                    # one temple unit
+    glow = mix(p.light, (255, 200, 120), 0.6) if p.stars else None
+
+    def eave(cx: float, y: float, half: float) -> None:
+        """A sweeping roof: broad, its corners turned up."""
+        pts = [(cx - half - 1.2 * u, y - 0.9 * u), (cx - half * 0.55, y - 0.2 * u), (cx - half * 0.35, y - 1.6 * u),
+               (cx + half * 0.35, y - 1.6 * u), (cx + half * 0.55, y - 0.2 * u), (cx + half + 1.2 * u, y - 0.9 * u),
+               (cx + half * 0.7, y + 0.5 * u), (cx - half * 0.7, y + 0.5 * u)]
+        pygame.draw.polygon(land, roof, pts)
+        pygame.draw.line(land, lit, pts[0], pts[1], max(1, d // 2))
+        pygame.draw.line(land, lit, pts[4], pts[5], max(1, d // 2))
+
+    # terrace wall and the main hall to the left of the pagoda
+    ground = peak_y + 1.5 * u
+    pygame.draw.rect(land, body, (peak_x - 16 * u, ground - 2 * u, 26 * u, 3 * u))
+    hall_x = peak_x - 9 * u
+    pygame.draw.rect(land, body, (hall_x - 5 * u, ground - 6 * u, 10 * u, 4 * u))
+    eave(hall_x, ground - 6 * u, 6 * u)
+    eave(hall_x, ground - 8.6 * u, 3.6 * u)
+    if glow:
+        for k in range(3):
+            land.fill(glow, (hall_x - 3.5 * u + 2.6 * u * k, ground - 4.6 * u, u, 1.4 * u))
+    # the pagoda: five storeys, each narrower, then a spire
+    y, half = ground - 2 * u, 3.6 * u
+    for storey in range(5):
+        height = 3.2 * u - 0.25 * u * storey
+        pygame.draw.rect(land, body, (peak_x - half * 0.6, y - height, half * 1.2, height))
+        if glow and storey % 2 == 0:
+            land.fill(glow, (peak_x - 0.4 * u, y - height * 0.7, 0.8 * u, 1.0 * u))
+        y -= height
+        eave(peak_x, y, half)
+        half *= 0.84
+    spire = y - 1.6 * u
+    pygame.draw.line(land, roof, (peak_x, y), (peak_x, spire - 3 * u), max(1, d))
+    for k in range(3):
+        pygame.draw.circle(land, roof, (peak_x, spire - k * u), max(1, round(0.55 * u - 0.1 * u * k)))
+    return spire - 3 * u
 
 
 def _height_at(ridge: list[tuple[float, float]], x: float) -> float:
@@ -420,8 +468,67 @@ class TileArt:
             self._cache[key] = make()
         return self._cache[key]
 
-    def stone(self, variant: int) -> pygame.Surface:
-        return self._keep(("stone", variant % self.VARIANTS), lambda: self._stone(variant % self.VARIANTS))
+    def stone(self, variant: int, bricks: str = "ashlar") -> pygame.Surface:
+        v = variant % self.VARIANTS
+        make = {"ashlar": self._stone, "rubble": self._rubble, "blocks": self._blocks,
+                "herringbone": self._herringbone}[bricks]
+        return self._keep(("stone", bricks, v), lambda: make(v))
+
+    def _brick(self, s: pygame.Surface, r: pygame.Rect, tone, rng: random.Random) -> None:
+        """One bevelled stone with a little grain."""
+        d, gap = self.d, max(1, self.d // 2)
+        s.fill(tone, r)
+        s.fill(shade(tone, 1.16), (r.x, r.y, r.w, gap))
+        s.fill(shade(tone, 1.08), (r.x, r.y, gap, r.h))
+        s.fill(shade(tone, 0.76), (r.x, r.bottom - gap, r.w, gap))
+        s.fill(shade(tone, 0.86), (r.right - gap, r.y, gap, r.h))
+        for _ in range(r.w * r.h // (6 * d * d)):
+            x, y = rng.randrange(r.x, max(r.x + 1, r.right)), rng.randrange(r.y, max(r.y + 1, r.bottom))
+            s.fill(shade(tone, rng.uniform(0.84, 1.12)), (x, y, max(1, d // 2), max(1, d // 2)))
+
+    def _rubble(self, variant: int) -> pygame.Surface:
+        """Field stones of all sizes set in deep mortar."""
+        t, d, p = self.t, self.d, self.p
+        rng = random.Random(variant * 104729 + 3)
+        s = pygame.Surface((t, t))
+        s.fill(shade(p.mortar, 0.85))
+        for _ in range(7):
+            w, h = rng.randint(3, 5) * d, rng.randint(2, 4) * d
+            x, y = rng.randrange(-d, t - w + d), rng.randrange(-d, t - h + d)
+            tone = shade(p.stone, rng.uniform(0.8, 1.12))
+            pygame.draw.ellipse(s, shade(tone, 0.72), (x, y + d // 2, w, h))
+            pygame.draw.ellipse(s, tone, (x, y, w, h - d // 2))
+            pygame.draw.ellipse(s, shade(tone, 1.2), (x + w // 4, y + d // 3, w // 2, max(1, h // 4)))
+        return s
+
+    def _blocks(self, variant: int) -> pygame.Surface:
+        """Large dressed blocks: one per tile, with a chiselled margin."""
+        t, d, p = self.t, self.d, self.p
+        rng = random.Random(variant * 7907 + 11)
+        s = pygame.Surface((t, t))
+        s.fill(p.mortar)
+        gap = max(1, d // 2)
+        r = pygame.Rect(gap, gap, t - gap, t - gap)
+        tone = shade(p.stone, rng.uniform(0.9, 1.06))
+        self._brick(s, r, tone, rng)
+        inner = r.inflate(-3 * d, -3 * d)
+        pygame.draw.rect(s, shade(tone, 0.9), inner, max(1, d // 2))
+        return s
+
+    def _herringbone(self, variant: int) -> pygame.Surface:
+        """Small bricks laid in a zigzag."""
+        t, d, p = self.t, self.d, self.p
+        rng = random.Random(variant * 6007 + 5)
+        s = pygame.Surface((t, t))
+        s.fill(p.mortar)
+        long, short, gap = t // 2, t // 4, max(1, d // 2)
+        for k in range(-2, 4):
+            for j in range(-1, 3):
+                x, y = k * short + j * short, j * long - k * short
+                tone = shade(p.stone, rng.uniform(0.82, 1.1))
+                self._brick(s, pygame.Rect(x + gap, y + gap, long - gap, short - gap), tone, rng)
+                self._brick(s, pygame.Rect(x + long - short + gap, y + short + gap, short - gap, long - gap), tone, rng)
+        return s
 
     def _stone(self, variant: int) -> pygame.Surface:
         t, d, p = self.t, self.d, self.p
@@ -473,6 +580,46 @@ class TileArt:
 
     def ladder(self) -> pygame.Surface:
         return self._keep(("ladder",), self._ladder)
+
+    def net(self) -> pygame.Surface:
+        return self._keep(("net",), self._net)
+
+    def _net(self) -> pygame.Surface:
+        """A knotted rope climbing net: diagonal mesh with knots."""
+        t, d = self.t, self.d
+        s = pygame.Surface((t, t), pygame.SRCALPHA)
+        rope = (150, 122, 84)
+        w = max(1, round(0.7 * d))
+        step = t // 2
+        for k in range(-1, 3):
+            pygame.draw.line(s, shade(rope, 0.7), (k * step, 0), (k * step + t, t), w + 1)
+            pygame.draw.line(s, rope, (k * step, 0), (k * step + t, t), w)
+            pygame.draw.line(s, shade(rope, 0.7), (k * step + t, 0), (k * step, t), w + 1)
+            pygame.draw.line(s, rope, (k * step + t, 0), (k * step, t), w)
+        for x in (0, step, t):
+            for y in (0, step, t):
+                pygame.draw.circle(s, shade(rope, 0.6), (x, y), max(1, d))
+                pygame.draw.circle(s, shade(rope, 1.15), (x, y), max(1, d // 2))
+        return s
+
+    def vine(self, variant: int) -> pygame.Surface:
+        return self._keep(("vine", variant % 2), lambda: self._vine(variant % 2))
+
+    def _vine(self, variant: int) -> pygame.Surface:
+        """A thick hanging vine with leaves on alternating sides."""
+        t, d = self.t, self.d
+        s = pygame.Surface((t, t), pygame.SRCALPHA)
+        stem, leaf = (70, 92, 40), (84, 150, 60)
+        pts = [(t // 2 + round(math.sin(y / (2.0 * d) + variant * 2) * 1.2 * d), y) for y in range(0, t + 1, d)]
+        pygame.draw.lines(s, shade(stem, 0.6), False, pts, max(2, round(1.6 * d)))
+        pygame.draw.lines(s, stem, False, pts, max(1, d))
+        for k, y in enumerate((t // 4, 3 * t // 4)):
+            side = 1 if (k + variant) % 2 else -1
+            cx = t // 2 + side * 2 * d
+            pygame.draw.ellipse(s, shade(leaf, 0.7), (cx - 2 * d, y - d, 4 * d, 2 * d + d // 2))
+            pygame.draw.ellipse(s, leaf, (cx - 2 * d, y - d, 4 * d, 2 * d))
+            pygame.draw.line(s, shade(leaf, 1.3), (t // 2, y), (cx + side * d, y), max(1, d // 3))
+        return s
 
     def _ladder(self) -> pygame.Surface:
         t, d, p = self.t, self.d, self.p
@@ -596,11 +743,12 @@ def paint_tiles(room: Room, detail: int) -> pygame.Surface:
         for col in range(COLUMNS):
             tile, x, y = room.tile(col, row), col * t, row * t
             if tile is Tile.STONE:
-                surface.blit(art.stone(rng.randrange(TileArt.VARIANTS)), (x, y))
+                surface.blit(art.stone(rng.randrange(TileArt.VARIANTS), room.look("bricks")), (x, y))
             elif tile is Tile.PLATFORM:
                 surface.blit(art.platform(), (x, y))
             elif tile is Tile.LADDER:
-                surface.blit(art.ladder(), (x, y))
+                look = CLIMB_LOOKS.get(room.char(col, row), "ladder")
+                surface.blit(art.net() if look == "net" else art.vine(row) if look == "vine" else art.ladder(), (x, y))
             elif tile is Tile.SPIKES:
                 surface.blit(art.spikes(), (x, y))
             elif tile is Tile.VENT:
@@ -608,12 +756,38 @@ def paint_tiles(room: Room, detail: int) -> pygame.Surface:
     for row in range(ROWS):
         for col in range(COLUMNS):
             if room.tile(col, row) in (Tile.STONE, Tile.VENT) and _exposed(room, col, row):
-                _cap(surface, art.p, col * t, row * t, t, d, rng)
+                _cap(surface, art.p, col * t, row * t, t, d, rng, room.look("grass"))
     return surface
 
 
-def _cap(surface: pygame.Surface, p: Palette, x: int, y: int, t: int, d: int, rng: random.Random) -> None:
-    """Grass, snow, moss, frost or a polished lip on top of an exposed stone."""
+FLOWER_COLOURS = ((236, 92, 96), (250, 214, 92), (240, 240, 250), (196, 120, 220))
+
+
+def _cap(surface: pygame.Surface, p: Palette, x: int, y: int, t: int, d: int, rng: random.Random,
+         grass: str = "tufts") -> None:
+    """Grass (tufts, flowers, reeds or clover), snow, moss, frost or a polished lip on an exposed stone."""
+    if p.cap_kind == "grass" and grass != "tufts":
+        surface.fill(shade(p.cap, 0.7), (x, y, t, 2 * d))
+        surface.fill(p.cap, (x, y, t, d + d // 2))
+        if grass == "flowers":
+            for _ in range(4):
+                bx = x + rng.randrange(t)
+                top = y - rng.randint(1, 3) * d
+                pygame.draw.line(surface, shade(p.cap, 0.8), (bx, y + d), (bx, top), max(1, d // 2))
+                pygame.draw.circle(surface, rng.choice(FLOWER_COLOURS), (bx, top), max(1, d))
+        elif grass == "reeds":
+            for _ in range(4):
+                bx = x + rng.randrange(t)
+                top = y - rng.randint(4, 7) * d
+                pygame.draw.line(surface, shade(p.cap, rng.uniform(0.75, 1.1)), (bx, y + d),
+                                 (bx + rng.randint(-d, d), top), max(1, d // 2))
+                if rng.random() < 0.4:
+                    surface.fill((120, 84, 50), (bx - d // 2, top, max(1, d), 2 * d))     # a seed head
+        else:                                                                            # clover: dense, low, round
+            for _ in range(6):
+                pygame.draw.circle(surface, shade(p.cap, rng.uniform(0.85, 1.25)),
+                                   (x + rng.randrange(t), y - rng.randint(0, 1) * d), max(1, d))
+        return
     if p.cap_kind == "grass":
         surface.fill(shade(p.cap, 0.7), (x, y, t, 2 * d))
         surface.fill(p.cap, (x, y, t, d + d // 2))

@@ -72,7 +72,12 @@ def synthesize(rate: int) -> dict[str, np.ndarray]:
                                 tone(_note(12), 0.16, rate, "triangle", decay=8, volume=0.4)]),
         "gate": phrase((12, 11, 10, 9, 7, 5), 0.07, rate, "square") * 0.6,
         "extra life": phrase((5, 7, 9, 10, 12, 14), 0.06, rate),
-        "throw": tone(700, 0.18, rate, "sine", slide=0.5, decay=10, volume=0.25),
+        "throw": _mix(noise(0.35, rate, 6, 0.45, seed=12),                      # dragon fire: a roaring whoosh
+                      tone(110, 0.3, rate, "square", slide=0.6, decay=6, volume=0.2)),
+        "shoot": _mix(tone(380, 0.09, rate, "triangle", slide=0.7, decay=22, volume=0.35),   # crossbow twang
+                      noise(0.05, rate, 50, 0.2, seed=13)),
+        "awaken": _mix(noise(0.6, rate, 5, 0.4, seed=14),                       # stone grinding awake
+                       tone(55, 0.6, rate, "square", slide=1.3, decay=4, volume=0.25)),
         "smash": _mix(noise(0.16, rate, 28, 0.55, seed=4), tone(130, 0.14, rate, "sine", slide=0.5, decay=16,
                                                                     volume=0.5)),
         "roll": _mix(tone(70, 0.3, rate, "square", slide=0.85, decay=7, volume=0.18),

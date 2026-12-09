@@ -29,6 +29,7 @@ GOLD = (232, 190, 74)
 PAPER = (240, 214, 112)
 RED_INK = (186, 40, 32)
 BARREL_STEPS = 8                         # drawings of a rolling barrel, half a turn apart in total
+BARREL_LOOK = 1.45                       # barrels are drawn this much bigger than their tile
 GRAVITY = 420.0                          # units/s^2, for the flying pieces of a burst
 
 
@@ -96,13 +97,13 @@ class PropArt:
 
     # ------------------------------------------------------------- barrels
     def barrel(self, theme: str) -> pygame.Surface:
-        """A barrel standing upright in one tile: bulging staves, two iron hoops and a lid."""
+        """A big barrel standing on one tile, overhanging it: bulging staves, two iron hoops and a lid."""
         return self._keep(("barrel", theme), lambda: self._barrel(theme))
 
     def _barrel(self, theme: str) -> pygame.Surface:
-        t = self.t
+        t = round(self.t * BARREL_LOOK)
         n = t * SS
-        ys, xs = np.mgrid[0:n, 0:n].astype(np.float32) / n * TILE            # in units
+        ys, xs = np.mgrid[0:n, 0:n].astype(np.float32) / n * TILE            # in tile units, scaled to the canvas
         half = 2.9 + 0.6 * np.sin(np.pi * (ys + 0.2) / TILE)
         u = (xs - TILE / 2) / half
         inside = (np.abs(u) <= 1) & (ys >= 0.6)
@@ -125,7 +126,8 @@ class PropArt:
         s = _soften(_from_rgba(rgba), (t, t))
         p = PALETTES[theme]
         if p.cap_kind == "snow":
-            pygame.draw.ellipse(s, p.cap, (round(1.6 * self.d), 0, round(4.8 * self.d), round(1.6 * self.d)))
+            k = self.d * BARREL_LOOK
+            pygame.draw.ellipse(s, p.cap, (round(1.6 * k), 0, round(4.8 * k), round(1.6 * k)))
         return s
 
     def rolling(self, spin: float) -> pygame.Surface:
@@ -134,7 +136,7 @@ class PropArt:
         return self._keep(("rolling", step), lambda: self._rolling(step * math.pi / BARREL_STEPS))
 
     def _rolling(self, angle: float) -> pygame.Surface:
-        size = round(7.4 * self.d)
+        size = round(7.4 * BARREL_LOOK * self.d)
         n = size * SS
         ys, xs = np.mgrid[0:n, 0:n].astype(np.float32)
         r = n / 2

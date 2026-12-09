@@ -78,12 +78,15 @@ class Mode(Enum):
     STRIKE = auto()         # enemy strike or throw, shown briefly
     STAGGER = auto()        # enemy reeling from a blow
     DEFEATED = auto()       # the Warden, for good
+    STATUE = auto()         # a Golem asleep as a stone statue until Mei Lee passes
 
 
 class Kind(Enum):
     CROW = auto()
     GOLEM = auto()
     WARDEN = auto()
+    ARCHER = auto()
+    CHARIOT = auto()
 
 
 class Phase(Enum):
@@ -93,10 +96,16 @@ class Phase(Enum):
 
 
 #: Body sizes per figure: half width, height (px).
-SIZES = {Kind.CROW: (5.0, 30.0), Kind.GOLEM: (9.0, 44.0), Kind.WARDEN: (7.0, 40.0)}
-MARKER_KIND = {Marker.CROW: Kind.CROW, Marker.GOLEM: Kind.GOLEM, Marker.WARDEN: Kind.WARDEN}
+SIZES = {Kind.CROW: (5.0, 30.0), Kind.GOLEM: (9.0, 44.0), Kind.WARDEN: (7.0, 40.0), Kind.ARCHER: (5.0, 31.0),
+         Kind.CHARIOT: (20.0, 34.0)}
+MARKER_KIND = {Marker.CROW: Kind.CROW, Marker.GOLEM: Kind.GOLEM, Marker.WARDEN: Kind.WARDEN,
+               Marker.ARCHER: Kind.ARCHER, Marker.CHARIOT: Kind.CHARIOT}
 STRIKE_SHOW_TIME = 0.15        # how long an enemy holds its strike pose (s)
 WARDEN_ENTRY = 1.0             # the Warden steps out this long after Mei Lee arrives (s)
+ARCHER_AIM = 22.0              # a crossbow bolt flies this high above the archer's feet (px)
+CHARIOT_AIM = 26.0             # ... and this high above the chariot's wheels (px)
+CHARIOT_CLEARANCE = 14.0       # Mei Lee's feet this far above the wheels clear the chariot (px)
+CHARIOT_MARGIN = 12.0          # the chariot turns this close to the room's edges (px)
 SAME_LEVEL = 6.0               # feet closer than this count as the same floor (px)
 SPIKE_INSET = 3                # spikes hurt only in the lower part of their tile (px)
 DISC_HALF = (3.0, 2.0)         # half width and half height of a disc (px)
@@ -181,10 +190,13 @@ class Enemy:
 
 @dataclass(slots=True)
 class Disc:
+    """A missile in flight: the Dragon Warden's fireball or a crossbow bolt."""
+
     x: float
     y: float
     vx: float
     high: bool
+    kind: str = "fire"          # "fire" or "bolt"
 
     def box(self) -> tuple[float, float, float, float]:
         hw, hh = DISC_HALF
@@ -521,7 +533,7 @@ class Game:
     def _player_strikes(self, box: tuple[float, float, float, float], damage: int) -> None:
         p = self.state.player
         for enemy in self.state.enemies:
-            if enemy.ident in p.hit or enemy.mode in (Mode.DOWN, Mode.DEFEATED):
+            if enemy.ident in p.hit or enemy.mode in (Mode.DOWN, Mode.DEFEATED, Mode.STATUE):
                 continue
             if overlaps(box, enemy.body.box()):
                 p.hit.add(enemy.ident)
@@ -781,15 +793,19 @@ class Game:
             body.apex = body.y
             body.facing = 1 if s.player.body.x >= body.x else -1
             enemy = Enemy(self._ident, kind, body, self._max_hp(kind))
-            enemy.throw_timer = self.cfg.enemies.warden_throw_every
+            enemy.throw_timer = (self.cfg.enemies.archer_shoot_every / 2 if kind in (Kind.ARCHER, Kind.CHARIOT)
+                                 else self.cfg.enemies.warden_throw_every)
             enemy.barrel_timer = self.cfg.enemies.golem_barrel_every / 2
             enemy.leap_timer = self.cfg.enemies.golem_leap_every / 2
+            if kind is Kind.GOLEM and self.cfg.enemies.golem_statues:
+                enemy.mode = Mode.STATUE
             s.enemies.append(enemy)
             s.events.append("enemy")
 
     def _max_hp(self, kind: Kind) -> int:
         e = self.cfg.enemies
-        return {Kind.CROW: e.crow_hp, Kind.GOLEM: e.golem_hp, Kind.WARDEN: e.warden_hp}[kind]
+        return {Kind.CROW: e.crow_hp, Kind.GOLEM: e.golem_hp, Kind.WARDEN: e.warden_hp, Kind.ARCHER: e.archer_hp,
+                Kind.CHARIOT: e.chariot_hp}[kind]
 
     def _damage_enemy(self, enemy: Enemy, damage: int, direction: int) -> None:
         s, sc, ec = self.state, self.cfg.score, self.cfg.enemies
@@ -810,7 +826,8 @@ class Game:
             self._add_score(sc.warden_down)
             return
         enemy.mode, enemy.timer = Mode.DOWN, ec.down_time
-        self._add_score(sc.crow_down if enemy.kind is Kind.CROW else sc.golem_down)
+        self._add_score({Kind.CROW: sc.crow_down, Kind.ARCHER: sc.archer_down,
+                         Kind.CHARIOT: sc.chariot_down}.get(enemy.kind, sc.golem_down))
 
     def _update_enemy(self, enemy: Enemy, dt: float) -> None:
         b = enemy.body
@@ -818,6 +835,9 @@ class Game:
         enemy.cooldown = max(0.0, enemy.cooldown - dt)
         enemy.leap_timer = max(0.0, enemy.leap_timer - dt)
         enemy.barrel_timer = max(0.0, enemy.barrel_timer - dt)
+        if enemy.mode is Mode.STATUE:
+            self._statue_watch(enemy)
+            return
         if enemy.mode in (Mode.DOWN, Mode.STAGGER, Mode.WINDUP, Mode.STRIKE):
             enemy.timer -= dt
             b.vx = b.vx * max(0.0, 1.0 - FRICTION * dt) if enemy.mode is Mode.STAGGER else 0.0
@@ -853,6 +873,10 @@ class Game:
             if b.grounded:
                 if enemy.kind is Kind.WARDEN:
                     self._warden_think(enemy, dt)
+                elif enemy.kind is Kind.ARCHER:
+                    self._archer_think(enemy, dt)
+                elif enemy.kind is Kind.CHARIOT:
+                    self._chariot_think(enemy, dt)
                 elif enemy.kind is Kind.GOLEM:
                     self._golem_think(enemy)
                 else:
@@ -863,6 +887,15 @@ class Game:
         if enemy.kind is not Kind.WARDEN and self._hazard_boxes(b):
             enemy.mode, enemy.timer, enemy.anim, b.vx = Mode.DOWN, self.cfg.enemies.down_time, 0.0, 0.0
             self.state.events.append("knockdown")
+
+    def _statue_watch(self, enemy: Enemy) -> None:
+        """A Golem statue wakes when Mei Lee comes past it on its floor, or close above or below."""
+        e, b, p = self.cfg.enemies, enemy.body, self.state.player.body
+        if abs(p.x - b.x) <= e.golem_wake_range and abs(p.y - b.y) <= e.golem_wake_height:
+            enemy.mode, enemy.timer, enemy.anim = Mode.STAGGER, e.golem_wake_time, 0.0
+            b.facing = 1 if p.x >= b.x else -1
+            enemy.leap_timer = self.cfg.enemies.golem_leap_every / 2
+            self.state.events.append("awaken")
 
     def _walk(self, enemy: Enemy, direction: int, speed: float, drop: bool = False) -> None:
         """Walk on, but never into spikes or a wall, nor off a ledge unless ``drop``."""
@@ -879,7 +912,8 @@ class Game:
 
     def _reach(self, kind: Kind) -> int:
         e = self.cfg.enemies
-        return {Kind.CROW: e.crow_reach, Kind.GOLEM: e.golem_reach, Kind.WARDEN: e.warden_reach}[kind]
+        return {Kind.CROW: e.crow_reach, Kind.GOLEM: e.golem_reach, Kind.WARDEN: e.warden_reach,
+                Kind.ARCHER: e.archer_reach, Kind.CHARIOT: e.archer_reach}[kind]
 
     def _try_windup(self, enemy: Enemy) -> bool:
         """Start a blow when Mei Lee is in reach on the same floor."""
@@ -893,7 +927,8 @@ class Game:
         b.facing = 1 if dx >= 0 else -1
         b.vx = 0.0
         enemy.mode, enemy.anim, enemy.action = Mode.WINDUP, 0.0, "punch"
-        enemy.timer = {Kind.CROW: e.crow_windup, Kind.GOLEM: e.golem_windup, Kind.WARDEN: e.warden_windup}[enemy.kind]
+        enemy.timer = {Kind.CROW: e.crow_windup, Kind.GOLEM: e.golem_windup, Kind.WARDEN: e.warden_windup,
+                       Kind.ARCHER: e.archer_windup, Kind.CHARIOT: e.archer_windup}[enemy.kind]
         return True
 
     def _fighter_think(self, enemy: Enemy) -> None:
@@ -1109,16 +1144,65 @@ class Game:
         else:
             b.vx, enemy.mode = 0.0, Mode.STAND
 
+    def _archer_think(self, enemy: Enemy, dt: float) -> None:
+        """Keep the range, turn to face Mei Lee and loose a bolt at chest height when she is on the same floor."""
+        b, pb, e = enemy.body, self.state.player.body, self.cfg.enemies
+        dx = pb.x - b.x
+        b.facing = 1 if dx >= 0 else -1
+        enemy.throw_timer -= dt
+        if self._try_windup(enemy):
+            return
+        same_floor = abs(pb.y - b.y) < SAME_LEVEL * 4
+        if enemy.throw_timer <= 0 and same_floor and abs(dx) > 20 and self.player_vulnerable():
+            enemy.throw_timer = e.archer_shoot_every
+            enemy.throws += 1
+            y = b.y - ARCHER_AIM
+            self.state.discs.append(Disc(b.x + b.facing * (b.half_width + 4), y, b.facing * e.bolt_speed, True,
+                                         "bolt"))
+            self.state.events.append("shoot")
+            enemy.mode, enemy.timer, enemy.anim, b.vx = Mode.STRIKE, STRIKE_SHOW_TIME * 2, 0.0, 0.0
+            return
+        if abs(dx) > e.archer_keep_away:
+            self._walk(enemy, b.facing, e.archer_speed)
+        elif abs(dx) < e.archer_keep_away / 2:
+            self._walk(enemy, -b.facing, e.archer_speed)          # step back to keep the range
+            b.facing = 1 if dx >= 0 else -1
+        else:
+            b.vx, enemy.mode = 0.0, Mode.STAND
+
+    def _chariot_think(self, enemy: Enemy, dt: float) -> None:
+        """Race from wall to wall, trampling Mei Lee unless she is above it; the rider shoots bolts."""
+        b, pb, e = enemy.body, self.state.player.body, self.cfg.enemies
+        if b.facing == 0:
+            b.facing = 1
+        ahead = math.floor((b.x + b.facing * (b.half_width + 2)) / TILE)
+        row = math.floor((b.y - 2) / TILE)
+        near_edge = not CHARIOT_MARGIN <= b.x + b.facing * b.half_width <= FIELD_W - CHARIOT_MARGIN
+        if near_edge or is_solid(self.enemy_view, ahead, row):
+            b.facing = -b.facing                                    # wheel round at the wall
+        b.vx, enemy.mode = b.facing * e.chariot_speed, Mode.RUN
+        enemy.throw_timer -= dt
+        facing_her = (pb.x - b.x) * b.facing > 0
+        if enemy.throw_timer <= 0 and facing_her and abs(pb.y - b.y) < SAME_LEVEL * 4 and self.player_vulnerable():
+            enemy.throw_timer = e.chariot_shoot_every
+            self.state.discs.append(Disc(b.x + b.facing * 6, b.y - CHARIOT_AIM, b.facing * e.bolt_speed, True, "bolt"))
+            self.state.events.append("shoot")
+        feet_clear = pb.y < b.y - CHARIOT_CLEARANCE
+        if not feet_clear and self.player_vulnerable() and overlaps(b.box(), pb.box()):
+            self._hurt_player(b.x, "trampled")
+
     def _enemy_strike(self, enemy: Enemy) -> None:
         b, e = enemy.body, self.cfg.enemies
         f = b.facing
         reach = self._reach(enemy.kind)
-        y0, y1 = {Kind.CROW: (28, 20), Kind.GOLEM: (22, 6), Kind.WARDEN: (32, 8)}[enemy.kind]
+        y0, y1 = {Kind.CROW: (28, 20), Kind.GOLEM: (22, 6), Kind.WARDEN: (32, 8), Kind.ARCHER: (26, 16),
+                  Kind.CHARIOT: (30, 18)}[enemy.kind]
         x1 = b.x + f * (b.half_width + reach)
         box = (min(b.x, x1), b.y - y0, max(b.x, x1), b.y - y1)
         self.state.events.append("swing")
         enemy.cooldown = {Kind.CROW: e.crow_cooldown, Kind.GOLEM: e.golem_cooldown,
-                          Kind.WARDEN: e.warden_cooldown}[enemy.kind]
+                          Kind.WARDEN: e.warden_cooldown, Kind.ARCHER: e.archer_cooldown,
+                          Kind.CHARIOT: e.archer_cooldown}[enemy.kind]
         if self.player_vulnerable() and overlaps(box, self.state.player.body.box()):
             self._hurt_player(b.x, "struck")
 
@@ -1131,7 +1215,7 @@ class Game:
                 s.discs.remove(disc)
             elif self.player_vulnerable() and overlaps(disc.box(), s.player.body.box()):
                 s.discs.remove(disc)
-                self._hurt_player(disc.x, "disc")
+                self._hurt_player(disc.x, disc.kind)
 
     # --------------------------------------------------------------- rooms
     def _build_views(self) -> None:
@@ -1152,7 +1236,8 @@ class Game:
         room = self.room
         s.blades = [Blade(ladder_x(c), r * TILE + TILE / 2, self.cfg.hazards.blade_speed)
                     for c, r in room.positions(Marker.BLADE)]
-        delays = {Kind.CROW: e.crow_entry, Kind.GOLEM: e.golem_entry, Kind.WARDEN: WARDEN_ENTRY}
+        delays = {Kind.CROW: e.crow_entry, Kind.GOLEM: 0.0, Kind.WARDEN: WARDEN_ENTRY,   # Golems wait as statues
+                  Kind.ARCHER: e.archer_entry, Kind.CHARIOT: e.chariot_entry}
         s.pending = [(MARKER_KIND[m], c, r, delays[MARKER_KIND[m]]) for m, c, r in room.markers
                      if m in MARKER_KIND]
 
