@@ -78,7 +78,7 @@ class GameConfig:
     lives: int = param(400, "Lives at the start.", "lives")
     extra_life_every: int = param(5000, "Points between extra lives.", "points")
     game_over_time: float = param(3.0, "How long GAME OVER shows before the title returns.", "s")
-    victory_delay: float = param(2.0, "Pause between the Warden's defeat and the ending.", "s")
+    victory_delay: float = param(2.0, "Pause between the Dragon Warden's defeat and the ending.", "s")
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,7 +118,7 @@ class CombatConfig:
 
 @dataclass(frozen=True, slots=True)
 class EnemyConfig:
-    """Crows, Golems and the Warden."""
+    """Crows, Golems, terracotta archers and the Dragon Warden."""
 
     crow_speed: float = param(66.0, "Crow running speed.", "px/s")
     crow_climb: float = param(40.0, "Crow climbing speed.", "px/s")
@@ -144,14 +144,14 @@ class EnemyConfig:
     golem_barrel_speed: float = param(95.0, "Rolling speed of a Golem's barrel.", "px/s")
     down_time: float = param(3.0, "Time a knocked-down Crow or Golem stays down.", "s")
     stagger_time: float = param(0.25, "Time an enemy reels after a hit that does not floor it.", "s")
-    warden_hp: int = param(12, "Damage that defeats the Warden.", "hits")
-    warden_speed: float = param(30.0, "Warden walking speed.", "px/s")
-    warden_keep_away: int = param(48, "Distance the Warden likes to keep while throwing.", "px")
-    warden_throw_every: float = param(2.0, "Time between the Warden's discs.", "s")
-    warden_windup: float = param(0.5, "Warden's wind-up before a melee blow lands.", "s")
-    warden_reach: int = param(20, "Reach of the Warden's blow beyond its body.", "px")
-    warden_cooldown: float = param(1.6, "Time between the Warden's blows.", "s")
-    disc_speed: float = param(110.0, "Speed of the Warden's discs.", "px/s")
+    warden_hp: int = param(20, "Damage that defeats the Dragon Warden.", "hits")
+    warden_speed: float = param(38.0, "Dragon Warden walking speed.", "px/s")
+    warden_keep_away: int = param(48, "Distance the Dragon Warden likes to keep while breathing fire.", "px")
+    warden_throw_every: float = param(1.6, "Time between the Dragon Warden's fireballs.", "s")
+    warden_windup: float = param(0.4, "Dragon Warden's wind-up before a claw blow lands.", "s")
+    warden_reach: int = param(22, "Reach of the Dragon Warden's claws beyond its body.", "px")
+    warden_cooldown: float = param(1.2, "Time between the Dragon Warden's blows.", "s")
+    disc_speed: float = param(120.0, "Speed of the Dragon Warden's fireballs.", "px/s")
 
 
 @dataclass(frozen=True, slots=True)

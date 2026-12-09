@@ -1,13 +1,15 @@
 """The characters, rendered as lit pixel art from rigged skeletons.
 
-* **Mei Lee**, the hero: a crimson jacket with gold trim, navy trousers, wrapped
-  forearms, a gold sash, and a high bun with a ribbon and a long ponytail.
+* **Mei Lee**, the hero: slim and long-legged, in a fitted crimson jacket
+  with gold trim and frog buttons, navy trousers, wrapped forearms, a gold
+  sash, and a high bun with a jade pin, a ribbon and a long ponytail.
 * **The Crow**: lean and quick, in a violet hooded cloak with a long beaked
   bone mask, feathered shoulders and a staff.
 * **The Golem**: a hunched brute of mossy stone with boulder shoulders,
   huge fists and a glowing heart-stone.
-* **The Warden**: tall, in bronze armour with great pauldrons, a crested
-  helm, a crimson cape and plume, throwing ring blades.
+* **The Dragon Warden**: a towering man-dragon in jade scales with a gold
+  banded belly, antlers, whiskers, a red mane, a spined back and a tail,
+  breathing fire.
 
 A :class:`Character` holds a figure's proportions, materials, its drawing
 function (shapes placed on the rig's joints, back to front) and its moves:
@@ -103,38 +105,53 @@ MEI_MATERIALS = {
     "eye": Material(((26, 14, 30),) * 4),
     "white": Material(((206, 200, 204), (230, 226, 228), (246, 244, 244), (255, 255, 255))),
     "lip": Material(((120, 40, 44), (166, 62, 62), (196, 86, 82), (222, 120, 110))),
+    "iris": Material(((40, 22, 14), (70, 40, 22), (104, 64, 34), (140, 92, 52))),
+    "blush": Material(((214, 124, 110), (226, 138, 120), (236, 150, 130), (244, 164, 142))),
+    "jade": Material(((14, 70, 54), (30, 120, 90), (64, 176, 132), (150, 230, 190)), shine=0.1),
 }
-MEI_BUILD = Build(head=3.55, neck=1.3, torso=8.4, shoulder=3.5, hip=2.6, thigh=7.0, shin=6.8, ankle=1.1,
-                  upper_arm=5.0, forearm=4.6, foot=2.8)
+#: Slim and long-legged: an acrobat's proportions.
+MEI_BUILD = Build(head=3.4, neck=1.35, torso=8.2, shoulder=3.2, hip=2.4, thigh=7.6, shin=7.4, ankle=1.1,
+                  upper_arm=5.0, forearm=4.7, foot=2.7)
 
 
 def _mei_arm(cv: Canvas, j: Joints, i: int, layer: int, dim: float) -> None:
     s, e, w = j.shoulders[i], j.elbows[i], j.wrists[i]
-    cv.capsule(s, e, 1.05, 0.95, "skin", layer, dim)
-    cv.capsule(s, lerp(s, e, 0.55), 1.6, 1.35, "jacket", layer, dim)
-    cv.capsule(lerp(s, e, 0.5), lerp(s, e, 0.58), 1.4, 1.4, "trim", layer, dim)
-    cv.capsule(e, w, 1.0, 0.85, "wraps", layer, dim)
-    cv.ellipse(fist_at(j, i), 1.25, 1.15, "skin", layer, dim=dim)
+    cv.capsule(s, e, 0.9, 0.78, "skin", layer, dim)
+    cv.capsule(s, lerp(s, e, 0.55), 1.4, 1.1, "jacket", layer, dim)
+    cv.capsule(lerp(s, e, 0.5), lerp(s, e, 0.57), 1.18, 1.18, "trim", layer, dim)
+    cv.capsule(e, w, 0.82, 0.66, "wraps", layer, dim)
+    cv.capsule(lerp(e, w, 0.45), lerp(e, w, 0.5), 0.86, 0.86, "jacket", layer, dim)   # red binding
+    cv.ellipse(fist_at(j, i, 0.6), 1.0, 0.92, "skin", layer, dim=dim)
 
 
 def _mei_head(cv: Canvas, h: Frame, rig: Rig, layer: int) -> None:
-    cv.ellipse(h.at(1.05, -0.25), 2.85, 3.15, "skin", layer, angle=h.angle)
-    cv.capsule(h.at(2.6, -1.6), h.at(1.2, -2.9), 0.9, 0.9, "skin", layer)              # jaw and chin
-    cv.ellipse(h.at(-1.45, 0.85), 2.55, 2.85, "hair", layer + 1, angle=h.angle)
-    cv.polygon([h.at(-1.6, 3.4), h.at(1.4, 3.5), h.at(3.1, 2.6), h.at(3.8, 1.5), h.at(2.7, 1.75),
-                h.at(1.4, 2.3), h.at(0.0, 1.6), h.at(-1.0, 0.0)], "hair", layer + 1)
-    cv.capsule(h.at(-0.9, 0.8), h.at(-0.7, -2.4), 0.55, 0.35, "hair", layer + 1)
-    cv.ellipse(h.at(-1.8, 3.2), 2.0, 1.8, "hair", layer + 1)
-    cv.capsule(h.at(-3.1, 2.5), h.at(-1.5, 3.9), 0.62, 0.62, "jacket", layer + 2)
+    """A soft oval face in three-quarter profile, fringe, bun and jade pin."""
+    a = h.angle
+    cv.ellipse(h.at(0.9, 0.1), 2.6, 2.9, "skin", layer, angle=a)                      # skull and cheek
+    cv.polygon([h.at(1.2, -1.4), h.at(3.3, -1.0), h.at(3.05, -2.2), h.at(2.2, -2.95),
+                h.at(1.0, -2.6)], "skin", layer)                                        # small rounded chin
+    cv.polygon([h.at(3.2, 0.4), h.at(3.85, -0.55), h.at(3.25, -0.75)], "skin", layer)  # nose
+    # hair: crown, fringe sweeping over the brow, sideburn, bun with a jade pin
+    cv.ellipse(h.at(-0.9, 0.9), 2.7, 2.9, "hair", layer + 1, angle=a)
+    cv.polygon([h.at(-1.8, 3.1), h.at(1.0, 3.35), h.at(2.8, 2.7), h.at(3.5, 1.65), h.at(2.6, 1.85),
+                h.at(1.9, 1.45), h.at(1.3, 2.0), h.at(0.2, 1.5), h.at(-1.0, -0.4)], "hair", layer + 1)
+    cv.capsule(h.at(-0.2, 0.9), h.at(0.1, -1.6), 0.5, 0.3, "hair", layer + 1)          # sideburn
+    cv.ellipse(h.at(-1.9, 3.5), 1.75, 1.55, "hair", layer + 1)                         # bun
+    cv.capsule(h.at(-3.6, 3.0), h.at(-0.6, 4.4), 0.22, 0.22, "jade", layer + 2)        # hairpin
+    cv.ellipse(h.at(-0.6, 4.4), 0.42, 0.42, "jade", layer + 2)
+    cv.capsule(h.at(-3.0, 2.6), h.at(-1.6, 2.4), 0.5, 0.45, "jacket", layer + 2)       # ribbon
     if cv.detail >= 3:
-        cv.ellipse(h.at(2.45, 0.3), 0.62, 0.52, "white", layer + 3, angle=h.angle)
-        cv.ellipse(h.at(2.7, 0.28), 0.34, 0.46, "eye", layer + 4, angle=h.angle)
-        cv.capsule(h.at(1.75, 1.3), h.at(3.0, 1.42), 0.2, 0.15, "hair", layer + 4)
-        cv.capsule(h.at(2.95, -1.55), h.at(3.35, -1.62), 0.15, 0.12, "lip", layer + 4)
+        cv.ellipse(h.at(2.3, 0.15), 0.78, 0.62, "white", layer + 3, angle=a)           # almond eye
+        cv.ellipse(h.at(2.62, 0.12), 0.46, 0.56, "iris", layer + 4, angle=a)
+        cv.ellipse(h.at(2.72, 0.1), 0.24, 0.3, "eye", layer + 5, angle=a)
+        cv.pixel(h.at(2.5, 0.42), "white", 3)                                           # catch light
+        cv.capsule(h.at(1.55, 0.72), h.at(3.0, 0.62), 0.16, 0.12, "eye", layer + 5)     # upper lash line
+        cv.capsule(h.at(1.7, 1.3), h.at(2.95, 1.25), 0.16, 0.1, "hair", layer + 5)      # brow
+        cv.ellipse(h.at(1.6, -0.9), 0.45, 0.26, "blush", layer + 3, angle=a)
+        cv.capsule(h.at(2.65, -1.55), h.at(3.2, -1.45), 0.16, 0.12, "lip", layer + 4)  # mouth
     else:
-        cv.pixel(h.at(2.45, 0.35), "eye")
-        cv.pixel(h.at(2.45, 1.35), "hair", 1)
-        cv.pixel(h.at(3.45, -1.75), "skin", 1)
+        cv.pixel(h.at(2.45, 0.2), "eye")
+        cv.pixel(h.at(2.45, 1.2), "hair", 1)
 
 
 def draw_mei(cv: Canvas, j: Joints, rig: Rig, b: Build) -> None:
@@ -151,15 +168,18 @@ def draw_mei(cv: Canvas, j: Joints, rig: Rig, b: Build) -> None:
     for k, off in enumerate((-6, 10)):
         cv.chain(cloth(p.at(-2.3, 2.1), 4, 1.75, rig.flow * 0.8 + off, curl=6, wave=rig.wave + 1.7 * k,
                        droop=0.5, limit=100), 0.8, 0.45, "trim", 2)
-    trousers_up, trousers_low, shoe = ("trousers", 2.15, 1.75), ("trousers", 1.8, 1.15), ("shoe", 1.2, 0.85)
+    trousers_up, trousers_low, shoe = ("trousers", 1.85, 1.45), ("trousers", 1.45, 0.95), ("shoe", 1.0, 0.72)
     leg(cv, j, 1, 10, FAR, trousers_up, trousers_low, shoe)
     _mei_arm(cv, j, 1, 12, FAR)
-    cv.polygon([t.at(-1.4, 1.6), t.at(-2.8, 0.7), t.at(-2.9, -1.6), p.at(-2.35, 2.4), p.at(-2.6, -0.6),
-                p.at(2.4, -0.6), p.at(2.05, 2.4), t.at(2.8, -1.4), t.at(2.4, 0.6), t.at(1.3, 1.6)], "jacket", 20)
-    cv.capsule(t.at(-1.3, 1.5), t.at(1.4, 1.5), 0.62, 0.62, "trim", 21)
-    cv.capsule(t.at(1.3, 1.3), t.at(2.4, -1.3), 0.45, 0.45, "trim", 21)
-    cv.capsule(p.at(-2.45, 2.0), p.at(2.25, 2.0), 1.05, 1.05, "belt", 21)
-    cv.ellipse(p.at(1.9, 2.0), 0.95, 0.9, "trim", 21)
+    # fitted jacket: broad at the shoulder, narrow at the waist
+    cv.polygon([t.at(-1.3, 1.6), t.at(-2.5, 0.7), t.at(-2.3, -1.8), p.at(-1.8, 2.5), p.at(-2.2, -0.4),
+                p.at(2.0, -0.4), p.at(1.6, 2.5), t.at(2.5, -1.2), t.at(2.3, 0.6), t.at(1.2, 1.6)], "jacket", 20)
+    cv.capsule(t.at(-1.2, 1.5), t.at(1.3, 1.5), 0.55, 0.55, "trim", 21)                # mandarin collar
+    cv.capsule(t.at(1.2, 1.3), t.at(2.2, -1.2), 0.38, 0.38, "trim", 21)               # diagonal placket
+    for k in range(3):
+        cv.ellipse(t.at(1.55 + 0.25 * k, 0.5 - 0.85 * k), 0.32, 0.26, "trim", 22)     # frog buttons
+    cv.capsule(p.at(-2.0, 2.0), p.at(1.8, 2.0), 0.9, 0.9, "belt", 21)
+    cv.ellipse(p.at(1.5, 2.0), 0.8, 0.75, "jade", 22)
     leg(cv, j, 0, 30, 1.0, trousers_up, trousers_low, shoe)
     bottom, side, _ = flap(j, 0, b.thigh * 0.45)
     front, back = add(bottom, side, 2.3), add(bottom, side, -2.6)
@@ -428,79 +448,115 @@ GOLEM_MOVES: dict[str, tuple[Rig, ...]] = {
 }
 
 
-# ----------------------------------------------------------------- Warden
+# ----------------------------------------------------------------- Dragon Warden
 WARDEN_MATERIALS = {
-    "bronze": Material(((58, 34, 14), (122, 80, 30), (188, 136, 58), (244, 204, 118)), shine=0.12),
-    "iron": Material(((14, 14, 20), (34, 34, 46), (62, 64, 80), (106, 110, 130)), shine=0.06),
-    "crimson": Material(((52, 8, 16), (110, 20, 30), (168, 36, 42), (222, 82, 72))),
-    "leather": Material(((38, 22, 14), (74, 46, 28), (114, 76, 46), (160, 114, 74))),
-    "glow": Material(((255, 200, 90),) * 4, emissive=True),
+    "scale": Material(((6, 26, 22), (16, 62, 46), (40, 108, 72), (104, 176, 116)), shine=0.08),
+    "belly": Material(((88, 56, 12), (160, 112, 30), (220, 170, 60), (250, 224, 140)), shine=0.06),
+    "mane": Material(((60, 6, 10), (128, 18, 22), (196, 40, 32), (250, 110, 70))),
+    "horn": Material(((92, 80, 60), (156, 142, 112), (212, 200, 168), (246, 240, 220))),
+    "claw": Material(((30, 26, 22), (64, 58, 50), (110, 102, 90), (170, 162, 150))),
+    "mouth": Material(((40, 4, 8), (80, 10, 16), (120, 20, 24), (160, 40, 40))),
+    "glow": Material(((255, 196, 60),) * 4, emissive=True),
+    "fire": Material(((255, 120, 30), (255, 170, 50), (255, 220, 110), (255, 250, 210)), emissive=True),
 }
-WARDEN_BUILD = Build(head=3.8, neck=1.4, torso=11.8, shoulder=5.0, hip=3.4, thigh=9.4, shin=9.0, ankle=1.4,
-                     upper_arm=7.2, forearm=6.6, foot=3.6)
+WARDEN_BUILD = Build(head=4.2, neck=2.6, torso=12.0, shoulder=5.2, hip=3.4, thigh=9.4, shin=9.2, ankle=1.4,
+                     upper_arm=7.4, forearm=6.8, foot=3.8)
 
 
 def _warden_arm(cv: Canvas, j: Joints, i: int, layer: int, dim: float) -> None:
     s, e, w = j.shoulders[i], j.elbows[i], j.wrists[i]
-    cv.capsule(s, e, 1.7, 1.5, "iron", layer, dim)
-    cv.capsule(e, w, 1.6, 1.8, "bronze", layer, dim)
-    cv.capsule(lerp(e, w, 0.15), lerp(e, w, 0.2), 1.8, 1.8, "iron", layer, dim)
-    cv.ellipse(fist_at(j, i, 0.9), 1.55, 1.45, "iron", layer, dim=dim)
+    cv.capsule(s, e, 1.9, 1.5, "scale", layer, dim)
+    cv.capsule(e, w, 1.5, 1.3, "scale", layer, dim)
+    cv.capsule(lerp(s, e, 0.2), lerp(s, e, 0.5), 1.0, 0.8, "belly", layer, dim)          # inner arm plates
+    tip, back = unit(sub(w, e)), fist_at(j, i, 0.4)
+    cv.ellipse(back, 1.5, 1.3, "scale", layer, dim=dim)
+    for k in (-1.0, 0.0, 1.0):                                                           # three hooked claws
+        side = (-tip[1] * k * 0.9, tip[0] * k * 0.9)
+        root = add(back, side)
+        cv.capsule(root, add(add(root, tip, 2.0), (0.0, 0.8)), 0.42, 0.12, "claw", layer + 1, dim)
 
 
-def _pauldron(cv: Canvas, centre: Point, t: Frame, layer: int, dim: float) -> None:
-    cv.ellipse(centre, 3.8, 3.0, "bronze", layer, angle=t.angle, dim=dim)
-    lower = add(centre, t.up, -1.6)
-    cv.ellipse(lower, 3.4, 1.8, "bronze", layer, angle=t.angle, dim=dim)
-    cv.capsule(add(lower, t.forward, -3.2), add(lower, t.forward, 3.0), 0.4, 0.4, "iron", layer + 1, dim)
+def _spines(cv: Canvas, start: Point, end: Point, normal: Point, count: int, size: float, layer: int) -> None:
+    """A row of triangular spines along a back or tail."""
+    for k in range(count):
+        base = lerp(start, end, (k + 0.5) / count)
+        half = sub(end, start)
+        half = (half[0] / (2 * count), half[1] / (2 * count))
+        cv.polygon([add(base, half, -1.0), add(base, normal, size), add(base, half, 1.0)], "mane", layer)
 
 
-def disc(cv: Canvas, centre: Point, squash: float, layer: int) -> None:
-    """A bronze ring blade; ``squash`` turns it towards edge-on."""
-    cv.ellipse(centre, 3.2 * squash + 0.6, 3.2, "bronze", layer)
-    cv.ellipse(centre, 1.3 * squash + 0.2, 1.3, "iron", layer + 1)
+def _dragon_head(cv: Canvas, h: Frame, rig: Rig, layer: int) -> None:
+    """A big horned head: long snout, gaping fanged jaw, glowing eyes, whiskers and a red mane."""
+    breathing = not rig.holding                                    # the release frame of 'throw'
+    gape = 1.25 if breathing else 0.85
+    cv.chain(cloth(h.at(-2.4, 2.4), 6, 2.6, rig.flow + 30, curl=6, wave=rig.wave, ripple=14, droop=0.5, limit=150),
+             2.6, 0.7, "mane", layer)
+    cv.chain(cloth(h.at(-1.6, -1.2), 5, 2.3, rig.flow + 50, curl=8, wave=rig.wave + 1.3, ripple=12, droop=0.6,
+                   limit=150), 2.0, 0.6, "mane", layer)
+    for k, (fx, lift, dim) in enumerate(((-0.4, 0.0, FAR), (1.2, 0.6, 1.0))):          # antlers, far one darker
+        base, tip = h.at(fx, 3.2), h.at(fx - 4.6, 8.0 + lift)
+        cv.capsule(base, tip, 0.8, 0.3, "horn", layer + 1 + k, dim)
+        cv.capsule(lerp(base, tip, 0.45), h.at(fx - 0.8, 6.8 + lift), 0.45, 0.2, "horn", layer + 1 + k, dim)
+        cv.capsule(lerp(base, tip, 0.75), h.at(fx - 2.6, 8.6 + lift), 0.35, 0.15, "horn", layer + 1 + k, dim)
+    cv.ellipse(h.at(0.4, 0.8), 3.8, 3.6, "scale", layer + 3, angle=h.angle)               # skull
+    cv.polygon([h.at(2.0, 3.0), h.at(8.8, 1.4), h.at(9.6, 0.0), h.at(9.0, -0.8), h.at(2.2, -0.9)],
+               "scale", layer + 3)                                                         # upper jaw
+    jaw_tip = h.at(8.4, -1.4 - 3.0 * gape)
+    cv.polygon([h.at(1.0, -1.4), jaw_tip, h.at(7.6, -0.9 - 2.2 * gape), h.at(1.6, 0.2)], "scale", layer + 2)
+    cv.polygon([h.at(2.0, -0.7), h.at(9.0, -0.7), jaw_tip, h.at(1.6, -1.4)], "mouth", layer + 2)
+    for k in range(3):                                                                     # upper fangs
+        x = 3.2 + 2.0 * k
+        cv.polygon([h.at(x, -0.6), h.at(x + 0.3, -2.0 - (0.7 if k == 0 else 0.0)), h.at(x + 0.6, -0.6)],
+                   "horn", layer + 4)
+    for k in range(2):                                                                     # lower fangs
+        base = lerp(h.at(3.6, -1.8 - 1.4 * gape), jaw_tip, 0.35 + 0.3 * k)
+        cv.polygon([add(base, (-0.3, 0.0)), add(base, (0.0, 1.4)), add(base, (0.3, 0.0))], "horn", layer + 4)
+    cv.capsule(h.at(1.2, 2.2), h.at(4.6, 3.0), 0.8, 0.45, "belly", layer + 4)             # heavy brow ridge
+    cv.polygon([h.at(1.8, 1.2), h.at(4.0, 2.0), h.at(3.6, 0.9)], "glow", layer + 5)       # slanted burning eye
+    cv.ellipse(h.at(8.6, 0.9), 0.55, 0.42, "claw", layer + 5)                             # nostril
+    for k in range(3):                                                                     # scale ridge on the snout
+        cv.ellipse(h.at(4.6 + 1.3 * k, 2.2 - 0.35 * k), 0.6, 0.4, "belly", layer + 4)
+    for k, droop in enumerate((0.5, 0.65)):                                                # whiskers
+        cv.chain(cloth(h.at(8.6, 0.4 - 0.5 * k), 6, 2.1, 200 - rig.flow * 0.6, curl=10, wave=rig.wave + k,
+                       ripple=18, droop=droop, limit=200), 0.4, 0.12, "belly", layer + 6)
+    if breathing and cv.detail >= 2:                                                       # fire in the throat
+        cv.ellipse(h.at(7.0, -1.6), 1.8, 1.1, "fire", layer + 3)
 
 
 def draw_warden(cv: Canvas, j: Joints, rig: Rig, b: Build) -> None:
     p, t, h = frames(j)
-    edge = cloth(t.at(-3.0, 1.8), 6, 3.6, rig.flow * 0.5 + 4, curl=2, wave=rig.wave, ripple=10, droop=0.65,
-                 limit=60)
-    hem = lerp(j.knees[1], j.ankles[1], 0.55)
-    cv.polygon([t.at(-1.0, 2.2), *edge, add(lerp(edge[-1], hem, 0.5), (0.0, 1.0)), hem, t.at(-1.4, -3.0)],
-               "crimson", 0, soft=0.45)
-    _pauldron(cv, add(j.shoulders[1], t.up, 0.9), t, 8, FAR)
-    armour_leg = (("iron", 2.6, 2.2), ("iron", 2.2, 1.8), ("iron", 1.7, 1.4))
-    leg(cv, j, 1, 10, FAR, *armour_leg)
-    cv.ellipse(j.knees[1], 1.8, 1.6, "bronze", 10, dim=FAR)
-    _warden_arm(cv, j, 1, 12, FAR)
-    cv.polygon([t.at(-2.0, 2.2), t.at(-3.8, 0.8), t.at(-3.4, -3.2), p.at(-2.6, 2.2), p.at(-3.0, -0.6),
-                p.at(3.0, -0.6), p.at(2.5, 2.2), t.at(4.0, -2.8), t.at(3.8, 0.8), t.at(2.0, 2.2)], "bronze", 20)
-    for k in range(3):
-        cv.capsule(t.at(-3.0, -1.8 - 2.0 * k), t.at(3.4, -2.4 - 2.0 * k), 0.32, 0.32, "iron", 21)
-    cv.capsule(t.at(-1.8, 2.1), t.at(2.0, 2.1), 1.05, 1.05, "iron", 21)
-    cv.capsule(p.at(-2.9, 1.6), p.at(2.8, 1.6), 1.2, 1.2, "leather", 21)
-    cv.ellipse(p.at(2.2, 1.6), 1.2, 1.1, "bronze", 22)
-    leg(cv, j, 0, 30, 1.0, *armour_leg)
-    cv.ellipse(j.knees[0], 1.8, 1.6, "bronze", 30)
-    bottom, side, _ = flap(j, 0, b.thigh * 0.95, 0.35)
-    cv.polygon([p.at(0.2, 1.0), p.at(3.0, 1.0), add(bottom, side, 2.0), add(bottom, side, -1.2)], "crimson", 32)
-    cv.polygon([p.at(-2.8, 1.0), p.at(1.0, 1.2), p.at(1.4, -2.8), p.at(-2.8, -2.2)], "bronze", 33)
-    plume = cloth(h.at(-0.6, 5.0), 6, 2.0, 165, wave=rig.wave, ripple=8, droop=0.95 - min(rig.flow, 90) / 400,
-                  limit=170)
-    cv.chain(plume, 1.5, 0.55, "crimson", 33)
-    cv.ellipse(h.at(0.0, 0.3), 3.9, 4.1, "bronze", 34, angle=h.angle)
-    cv.polygon([h.at(-2.2, 3.6), h.at(0.6, 5.6), h.at(1.6, 4.2), h.at(0.8, 3.2)], "bronze", 34)
-    cv.polygon([h.at(0.6, 0.8), h.at(4.4, 0.6), h.at(4.2, -1.6), h.at(2.6, -3.6), h.at(0.8, -3.4)], "iron", 35)
-    cv.capsule(h.at(1.6, 0.1), h.at(3.9, 0.0), 0.5, 0.5, "glow", 36)
-    cv.capsule(h.at(-0.6, 1.4), h.at(4.4, 1.2), 0.62, 0.55, "bronze", 37)
-    _pauldron(cv, add(j.shoulders[0], t.up, 1.0), t, 41, 1.0)
+    # tail sweeping behind, spines along it
+    tail = cloth(p.at(-2.6, 0.6), 8, 2.6, rig.flow * 0.4 + 20, curl=-4, wave=rig.wave, ripple=8, droop=0.55, limit=80)
+    cv.chain(tail, 2.2, 0.4, "scale", 0)
+    for a, c in zip(tail[1:-1:2], tail[2::2], strict=False):
+        _spines(cv, a, c, (0.0, -1.0), 1, 1.4, 1)
+    _warden_arm(cv, j, 1, 8, FAR)
+    scaled_leg = (("scale", 2.7, 2.1), ("scale", 2.0, 1.5), ("claw", 1.5, 1.0))
+    leg(cv, j, 1, 10, FAR, *scaled_leg)
+    # torso: scaled back, gold banded belly, ridge of spines
+    cv.polygon([t.at(-2.4, 2.6), t.at(-4.4, 0.6), t.at(-4.0, -3.6), p.at(-3.0, 2.0), p.at(-3.0, -0.8),
+                p.at(2.8, -0.8), p.at(2.6, 2.0), t.at(3.6, -3.0), t.at(3.4, 0.8), t.at(2.0, 2.6)], "scale", 20)
+    cv.polygon([t.at(0.6, 2.0), t.at(3.2, 0.4), t.at(3.2, -3.2), p.at(2.4, 1.6), p.at(0.4, 1.2),
+                t.at(0.4, -2.0)], "belly", 21)
+    for k in range(5):
+        cv.capsule(t.at(0.7, 1.0 - 1.8 * k), t.at(3.1, 0.6 - 1.8 * k), 0.18, 0.18, "claw", 22)
+    _spines(cv, t.at(-4.2, 1.8), p.at(-3.0, 1.0), unit(sub(t.at(-6.0, 0.0), t.at(-4.0, 0.0))), 5, 2.0, 19)
+    cv.capsule(p.at(-3.0, 0.8), p.at(2.8, 0.8), 1.1, 1.1, "mane", 22)                      # red sash
+    leg(cv, j, 0, 30, 1.0, *scaled_leg)
+    cv.capsule(t.at(-0.4, 1.4), j.neck, 2.0, 1.6, "scale", 33)                             # thick neck
+    _dragon_head(cv, h, rig, 34)
     _warden_arm(cv, j, 0, 44, 1.0)
-    if rig.holding:
-        disc(cv, fist_at(j, 0, 1.8), 1.0, 46)
-        cv.ellipse(fist_at(j, 0, 0.9), 1.55, 1.45, "iron", 48)
 
 
-WARDEN_STAND = Rig(lean=2, thigh=(12, -12), knee=(6, 6), shoulder=(10, -6), elbow=(34, 20), flow=15)
+def fireball(cv: Canvas, centre: Point, flicker: float, layer: int) -> None:
+    """The Dragon Warden's breath: a burning ball with a trailing flame."""
+    cv.ellipse(add(centre, (-3.2, 0.0)), 2.2 + flicker, 1.4, "mane", layer)
+    cv.ellipse(centre, 2.8, 2.4 + flicker * 0.5, "fire", layer + 1)
+    cv.ellipse(add(centre, (0.6, 0.2)), 1.4, 1.2, "glow", layer + 2)
+
+
+WARDEN_STAND = Rig(crouch=0.08, lean=14, head=-8, thigh=(20, -14), knee=(18, 14), shoulder=(34, 6),
+                   elbow=(60, 50), flow=15)
 WARDEN_MOVES: dict[str, tuple[Rig, ...]] = {
     "stand": breathe(WARDEN_STAND, depth=0.012),
     "run": walk_cycle(8, stride=22, knee_lift=30, lean=4, arm=12, elbow=34, flow=35),
@@ -576,7 +632,7 @@ CHARACTERS = {
     "mei": Character(MEI_BUILD, MEI_MATERIALS, draw_mei, MEI_MOVES, (80, 54), 48),
     "crow": Character(CROW_BUILD, CROW_MATERIALS, draw_crow, CROW_MOVES, (88, 64), 56),
     "golem": Character(GOLEM_BUILD, GOLEM_MATERIALS, draw_golem, GOLEM_MOVES, (124, 82), 74, GOLEM_SCALE),
-    "warden": Character(WARDEN_BUILD, WARDEN_MATERIALS, draw_warden, WARDEN_MOVES, (100, 72), 64),
+    "warden": Character(WARDEN_BUILD, WARDEN_MATERIALS, draw_warden, WARDEN_MOVES, (124, 84), 74),
 }
 
 
@@ -626,12 +682,12 @@ class FigureDrawer:
         target.blit(surface, (round(x - ax), round(y - ay)))
 
     def disc(self, spin: int) -> tuple[pygame.Surface, tuple[int, int]]:
-        """A thrown ring blade, in four turning steps."""
+        """A ball of dragon fire, in four flickering steps."""
         if not self._discs:
             for k in range(4):
-                canvas = Canvas(12, 12, (6, 6), WARDEN_MATERIALS, self.detail)
-                disc(canvas, (0.0, 0.0), (1.0, 0.6, 0.15, 0.6)[k], 0)
-                self._discs.append((canvas.to_surface(), (6 * self.detail, 6 * self.detail)))
+                canvas = Canvas(16, 12, (9, 6), WARDEN_MATERIALS, self.detail)
+                fireball(canvas, (0.0, 0.0), (0.0, 0.5, 0.9, 0.4)[k], 0)
+                self._discs.append((canvas.to_surface(), (9 * self.detail, 6 * self.detail)))
         return self._discs[spin % 4]
 
     def warm(self, budget: float) -> bool:
