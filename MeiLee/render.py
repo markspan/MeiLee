@@ -33,7 +33,8 @@ SCREEN_W, SCREEN_H = 320, 200          # units
 STATIC_ROOMS_KEPT = 6
 SHADOW_ALPHA = 90                      # opacity of the shadow under a figure on the ground
 HELD_BARREL = 62                       # units above a Golem's feet where the barrel it heaves sits
-STYLE = {Kind.CROW: "crow", Kind.GOLEM: "golem", Kind.WARDEN: "warden", Kind.ARCHER: "archer"}
+STYLE = {Kind.CROW: "crow", Kind.GOLEM: "golem", Kind.WARDEN: "warden", Kind.ARCHER: "archer",
+         Kind.CHARIOT: "chariot"}
 Colour = tuple[int, int, int]
 
 HUD_BG = (14, 14, 24)

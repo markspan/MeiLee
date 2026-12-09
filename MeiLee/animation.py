@@ -14,7 +14,7 @@ from .world import Enemy, Kind, Mode, Player
 
 RUN_FRAMES = 8
 RUN_CYCLE = 0.5                     # s for Mei Lee's full running stride
-ENEMY_CYCLE = {Kind.CROW: 0.55, Kind.GOLEM: 1.0, Kind.WARDEN: 1.1, Kind.ARCHER: 0.9}
+ENEMY_CYCLE = {Kind.CROW: 0.55, Kind.GOLEM: 1.0, Kind.WARDEN: 1.1, Kind.ARCHER: 0.9, Kind.CHARIOT: 0.45}
 CLIMB_FRAMES = 4
 CLIMB_FRAME_TIME = 0.13             # s per climbing frame
 BREATH_FRAMES = 4

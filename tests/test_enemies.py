@@ -91,3 +91,20 @@ def test_a_terracotta_archer_shoots_bolts_that_a_duck_avoids() -> None:
     lives = ducking.state.lives
     run(ducking, Controls(down=True), 3.0)
     assert ducking.state.lives == lives and ducking.state.player.mode is not Mode.DOWN
+
+
+def test_the_war_chariot_races_wall_to_wall_and_tramples() -> None:
+    rows = ["#.......R..............................#", "#....P.................................#",
+            "########################################"]
+    g = game(room("a", rows), overrides=("enemies.chariot_entry=0", "enemies.chariot_shoot_every=999"))
+    run(g, Controls(), 0.1)
+    chariot = next(e for e in g.state.enemies if e.kind is Kind.CHARIOT)
+    lives, x0 = g.state.lives, chariot.body.x
+    run(g, Controls(down=True), 0.5)
+    assert chariot.body.x != x0
+    assert g.state.lives < lives or g.state.player.mode is Mode.DOWN     # run over while ducking
+    seen = set()
+    for _ in range(300):
+        run(g, Controls(), STEP)
+        seen.add(chariot.body.facing)
+    assert seen == {1, -1}                                               # it turned at a wall
