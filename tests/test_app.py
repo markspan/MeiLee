@@ -19,7 +19,7 @@ ROOMS = load_rooms()
 
 def play(room: str, seconds: float = 1.2) -> Game:
     game = Game(load_config(overrides=[f'game.start_room="{room}"', "enemies.crow_entry=0",
-                                       "enemies.golem_entry=0"]), ROOMS)
+                                       "enemies.golem_statues=false"]), ROOMS)
     for _ in range(round(seconds * 50)):
         game.update(Controls(right=True, fire=True), 1 / 50)
     return game

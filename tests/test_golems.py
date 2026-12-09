@@ -8,7 +8,7 @@ from MeiLee.figures import CHARACTERS
 from MeiLee.level import TILE, rooms_file, validate
 from MeiLee.world import SIZES, Controls, Kind, Mode
 
-GOLEM_NOW = ("enemies.golem_entry=0",)
+GOLEM_NOW = ("enemies.golem_statues=false",)
 NO_BARRELS = ("enemies.golem_barrel_every=0",)
 
 

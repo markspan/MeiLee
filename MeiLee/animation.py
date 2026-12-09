@@ -86,6 +86,8 @@ def enemy_pose(enemy: Enemy, time: float = 0.0) -> Pose:
     b = enemy.body
     f = b.facing
     match enemy.mode:
+        case Mode.STATUE:
+            return Pose("stand", 0, f)
         case Mode.RUN:
             return Pose("run", _cycle(enemy.anim, ENEMY_CYCLE[enemy.kind], RUN_FRAMES), f)
         case Mode.CLIMB:

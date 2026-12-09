@@ -428,8 +428,11 @@ def draw_golem(cv: Canvas, j: Joints, rig: Rig, b: Build) -> None:
 
 GOLEM_STAND = Rig(crouch=0.1, lean=20, head=-10, thigh=(16, -10), knee=(18, 12), shoulder=(8, -4),
                   elbow=(14, 10), flow=0)
+#: A guardian at rest: the Golem's own stance, frozen in stone.
+GOLEM_STATUE = breathe(GOLEM_STAND, depth=0.03)[0]
 GOLEM_MOVES: dict[str, tuple[Rig, ...]] = {
     "stand": breathe(GOLEM_STAND, depth=0.03),
+    "statue": (GOLEM_STATUE,),
     "crouch": (Rig(crouch=0.32, lean=34, head=-18, thigh=(62, -34), knee=(70, 40), shoulder=(-36, -50),
                    elbow=(30, 24)),),
     "leap": (Rig(lean=16, head=-12, thigh=(74, 30), knee=(92, 84), foot=(20, 30), shoulder=(118, 94),
@@ -574,6 +577,15 @@ WARDEN_MOVES: dict[str, tuple[Rig, ...]] = {
 }
 
 
+def _weathered(materials: dict[str, Material]) -> dict[str, Material]:
+    """The same materials as plain weathered stone: grey tones, nothing glowing."""
+    def grey(colour: tuple[int, int, int]) -> tuple[int, int, int]:
+        v = int(0.30 * colour[0] + 0.55 * colour[1] + 0.15 * colour[2])
+        return int(v * 0.95), int(v * 0.95), v
+
+    return {name: Material(tuple(grey(c) for c in m.ramp)) for name, m in materials.items()}  # type: ignore[misc]
+
+
 # -------------------------------------------------------------- characters
 SOLE = 1.6                           # units the soles reach below the feet
 
@@ -632,6 +644,8 @@ CHARACTERS = {
     "mei": Character(MEI_BUILD, MEI_MATERIALS, draw_mei, MEI_MOVES, (80, 54), 48),
     "crow": Character(CROW_BUILD, CROW_MATERIALS, draw_crow, CROW_MOVES, (88, 64), 56),
     "golem": Character(GOLEM_BUILD, GOLEM_MATERIALS, draw_golem, GOLEM_MOVES, (124, 82), 74, GOLEM_SCALE),
+    "golem_statue": Character(GOLEM_BUILD, _weathered(GOLEM_MATERIALS), draw_golem, {"stand": (GOLEM_STATUE,)},
+                              (124, 82), 74, GOLEM_SCALE),
     "warden": Character(WARDEN_BUILD, WARDEN_MATERIALS, draw_warden, WARDEN_MOVES, (124, 84), 74),
 }
 

@@ -177,7 +177,8 @@ class Renderer:
             if b.grounded:
                 self._shadow(field, b.x * d, b.y * d, b.half_width * 2 + 8)
         for enemy in s.enemies:
-            self.figures.blit(field, STYLE[enemy.kind], enemy_pose(enemy, t), enemy.body.x * d, enemy.body.y * d,
+            style = "golem_statue" if enemy.mode is Mode.STATUE else STYLE[enemy.kind]
+            self.figures.blit(field, style, enemy_pose(enemy, t), enemy.body.x * d, enemy.body.y * d,
                               enemy_flash(enemy))
             if enemy.mode is Mode.WINDUP and enemy.action == "barrel":     # a barrel held overhead
                 barrel = self.props.barrel(room.theme)

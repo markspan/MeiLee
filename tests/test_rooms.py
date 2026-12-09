@@ -9,7 +9,7 @@ from MeiLee.level import TILE, load_rooms
 from MeiLee.physics import ladder_x
 from MeiLee.world import Controls, Game, Mode
 
-CALM = ("enemies.crow_entry=999", "enemies.golem_entry=999")
+CALM = ("enemies.crow_entry=999", "enemies.golem_wake_range=-1")
 
 
 def start(room: str = "") -> Game:
@@ -94,7 +94,7 @@ def test_random_play_keeps_everyone_inside_the_rooms() -> None:
     rooms = load_rooms()
     for key in rooms:
         cfg = load_config(overrides=[f'game.start_room="{key}"', "enemies.crow_entry=0.5",
-                                     "enemies.golem_entry=1", "game.lives=99"])
+                                     "enemies.golem_statues=false", "game.lives=99"])
         g, rng, c = Game(cfg, rooms), random.Random(key), Controls()
         for i in range(400):
             if i % 12 == 0:

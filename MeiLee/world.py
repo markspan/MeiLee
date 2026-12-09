@@ -78,6 +78,7 @@ class Mode(Enum):
     STRIKE = auto()         # enemy strike or throw, shown briefly
     STAGGER = auto()        # enemy reeling from a blow
     DEFEATED = auto()       # the Warden, for good
+    STATUE = auto()         # a Golem asleep as a stone statue until Mei Lee passes
 
 
 class Kind(Enum):
@@ -521,7 +522,7 @@ class Game:
     def _player_strikes(self, box: tuple[float, float, float, float], damage: int) -> None:
         p = self.state.player
         for enemy in self.state.enemies:
-            if enemy.ident in p.hit or enemy.mode in (Mode.DOWN, Mode.DEFEATED):
+            if enemy.ident in p.hit or enemy.mode in (Mode.DOWN, Mode.DEFEATED, Mode.STATUE):
                 continue
             if overlaps(box, enemy.body.box()):
                 p.hit.add(enemy.ident)
@@ -784,6 +785,8 @@ class Game:
             enemy.throw_timer = self.cfg.enemies.warden_throw_every
             enemy.barrel_timer = self.cfg.enemies.golem_barrel_every / 2
             enemy.leap_timer = self.cfg.enemies.golem_leap_every / 2
+            if kind is Kind.GOLEM and self.cfg.enemies.golem_statues:
+                enemy.mode = Mode.STATUE
             s.enemies.append(enemy)
             s.events.append("enemy")
 
@@ -818,6 +821,9 @@ class Game:
         enemy.cooldown = max(0.0, enemy.cooldown - dt)
         enemy.leap_timer = max(0.0, enemy.leap_timer - dt)
         enemy.barrel_timer = max(0.0, enemy.barrel_timer - dt)
+        if enemy.mode is Mode.STATUE:
+            self._statue_watch(enemy)
+            return
         if enemy.mode in (Mode.DOWN, Mode.STAGGER, Mode.WINDUP, Mode.STRIKE):
             enemy.timer -= dt
             b.vx = b.vx * max(0.0, 1.0 - FRICTION * dt) if enemy.mode is Mode.STAGGER else 0.0
@@ -863,6 +869,15 @@ class Game:
         if enemy.kind is not Kind.WARDEN and self._hazard_boxes(b):
             enemy.mode, enemy.timer, enemy.anim, b.vx = Mode.DOWN, self.cfg.enemies.down_time, 0.0, 0.0
             self.state.events.append("knockdown")
+
+    def _statue_watch(self, enemy: Enemy) -> None:
+        """A Golem statue wakes when Mei Lee comes past it on its floor, or close above or below."""
+        e, b, p = self.cfg.enemies, enemy.body, self.state.player.body
+        if abs(p.x - b.x) <= e.golem_wake_range and abs(p.y - b.y) <= e.golem_wake_height:
+            enemy.mode, enemy.timer, enemy.anim = Mode.STAGGER, e.golem_wake_time, 0.0
+            b.facing = 1 if p.x >= b.x else -1
+            enemy.leap_timer = self.cfg.enemies.golem_leap_every / 2
+            self.state.events.append("awaken")
 
     def _walk(self, enemy: Enemy, direction: int, speed: float, drop: bool = False) -> None:
         """Walk on, but never into spikes or a wall, nor off a ledge unless ``drop``."""
@@ -1152,7 +1167,7 @@ class Game:
         room = self.room
         s.blades = [Blade(ladder_x(c), r * TILE + TILE / 2, self.cfg.hazards.blade_speed)
                     for c, r in room.positions(Marker.BLADE)]
-        delays = {Kind.CROW: e.crow_entry, Kind.GOLEM: e.golem_entry, Kind.WARDEN: WARDEN_ENTRY}
+        delays = {Kind.CROW: e.crow_entry, Kind.GOLEM: 0.0, Kind.WARDEN: WARDEN_ENTRY}   # Golems wait as statues
         s.pending = [(MARKER_KIND[m], c, r, delays[MARKER_KIND[m]]) for m, c, r in room.markers
                      if m in MARKER_KIND]
 

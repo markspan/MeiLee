@@ -12,7 +12,7 @@ from MeiLee.scroll import load_chronicle
 from MeiLee.world import Controls, Mode
 
 NO_LOOT = ("items.coin_chance=0", "items.charm_chance=0", "items.peach_chance=0")
-CALM = ("enemies.crow_entry=999", "enemies.golem_entry=999")
+CALM = ("enemies.crow_entry=999", "enemies.golem_wake_range=-1")
 
 
 def test_a_crate_blocks_the_way_until_a_punch_smashes_it() -> None:
@@ -60,7 +60,7 @@ def test_coins_spring_out_of_a_crate_and_can_be_picked_up() -> None:
 
 
 def test_a_kicked_barrel_rolls_and_bowls_over_a_golem() -> None:
-    g = game(room("a", [".....P..k...............g.....", FLOOR]), overrides=("enemies.golem_entry=0",))
+    g = game(room("a", [".....P..k...............g.....", FLOOR]), overrides=("enemies.golem_statues=false",))
     run(g, Controls(), 0.1)
     golem = g.state.enemies[0]
     golem.cooldown = 99.0
