@@ -55,6 +55,16 @@ existing games (names, characters, art, music, levels, look).
   adds the tiles). Moving parts are pure functions of time and the room's
   seed, drawn between the layers and never in front of the tiles (a test
   checks this). `render_static` flattens a room into a still for the editor.
+* Golems start as statues (`Mode.STATUE`, drawn as `golem_statue`: same
+  shapes in weathered grey) that neither hurt nor can be hurt, and wake
+  when Mei Lee passes (`golem_wake_range`, `golem_wake_height`).
+* Terracotta archers (`t`) keep their range and shoot bolts (`Disc` with
+  `kind="bolt"`, chest height: duck). The war chariot (`R`, summit) races
+  wall to wall and tramples anyone on the floor below `CHARIOT_CLEARANCE`.
+  The Warden is drawn as the Dragon Warden and breathes fireballs (`Disc`
+  with `kind="fire"`).
+* `%` nets and `~` vines parse to `Tile.LADDER` (`level.CLIMB_LOOKS` keeps
+  the look); room settings `bricks`, `grass`, `backdrop` are `Room.style`.
 * Golems are big (`world.SIZES`, drawn through `figures.Scaled` at
   `GOLEM_SCALE`), so their spawn points need six free rows (`level.validate`).
   They leap (`Mode.AIR`, landing shakes the ground and throws Mei Lee down
