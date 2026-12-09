@@ -154,13 +154,15 @@ def backdrop(theme: str, w: int, h: int, seed: int, detail: int, volcano_chance:
     return backdrop_layers(theme, w, h, seed, detail, volcano_chance).still()
 
 
-def backdrop_layers(theme: str, w: int, h: int, seed: int, detail: int, volcano_chance: float = 0.0) -> Layers:
+def backdrop_layers(theme: str, w: int, h: int, seed: int, detail: int, volcano_chance: float = 0.0,
+                    temple: bool = False) -> Layers:
     """The painted background of a room (or a title screen), in layers.
 
     Soft light and texture are painted small and smoothed up; the crisp shapes
     (sun and moon, mountains, stars, pillars, windows) are drawn full size.
     ``volcano_chance`` is the chance that an open-air backdrop has a smoking
-    volcano among its far mountains (the seed decides).
+    volcano among its far mountains (the seed decides); ``temple`` puts a
+    distant temple on a far peak.
     """
     p = PALETTES[theme]
     nrng = np.random.default_rng(seed)
@@ -191,7 +193,7 @@ def backdrop_layers(theme: str, w: int, h: int, seed: int, detail: int, volcano_
             pygame.draw.circle(surface, shade(p.light, 0.9), (cx - radius * 0.3, cy + radius * 0.35), radius * 0.2)
     if p.kind == "sky":
         volcano = random.Random(seed * 7 + 3)
-        return _sky_layers(surface, p, rng, detail, volcano if volcano.random() < volcano_chance else None)
+        return _sky_layers(surface, p, rng, detail, volcano if volcano.random() < volcano_chance else None, temple)
     if p.kind == "cave":
         crystals = _crystal_spots(w, h, seed)
         _cave_scenery(surface, p, rng, detail, crystals)
@@ -216,7 +218,7 @@ def _sky_glow(rgb: np.ndarray, p: Palette, rng: random.Random, d: float) -> tupl
 
 
 def _sky_layers(sky: pygame.Surface, p: Palette, rng: random.Random, d: int,
-                volcano: random.Random | None) -> Layers:
+                volcano: random.Random | None, temple: bool = False) -> Layers:
     """Stars or clouds on the sky; mountains, haze and pines on a clear land layer in front."""
     w, h = sky.get_size()
     clouds = []
@@ -249,10 +251,56 @@ def _sky_layers(sky: pygame.Surface, p: Palette, rng: random.Random, d: int,
         if k == 0 and volcano is not None:
             crater = _volcano(sky, land, ridge, colour, lit, p, volcano, d)
             top = min(top, crater[1])
+        if k == 0 and temple:
+            top = min(top, _temple(land, ridge, colour, lit, p, d))
         _haze(land, int(top), h, p.bottom, 0.5 - 0.15 * k)
         if k == layers - 1 and p.cap_kind in ("grass", "snow"):
             _pines(land, ridge, shade(colour, 0.8), rng, d)
     return Layers(sky, land, tuple(clouds), crater)
+
+
+def _temple(land: pygame.Surface, ridge: list[tuple[float, float]], colour, lit, p: Palette, d: int) -> float:
+    """A temple on the highest far peak: a walled hall and a five-tiered pagoda; returns its top."""
+    w, _ = land.get_size()
+    peak_x, peak_y = min(((x, y) for x, y in ridge if 0.25 * w < x < 0.85 * w), key=lambda q: q[1])
+    body, roof = shade(colour, 0.82), shade(colour, 0.68)
+    u = 1.6 * d                                                    # one temple unit
+    glow = mix(p.light, (255, 200, 120), 0.6) if p.stars else None
+
+    def eave(cx: float, y: float, half: float) -> None:
+        """A sweeping roof: broad, its corners turned up."""
+        pts = [(cx - half - 1.2 * u, y - 0.9 * u), (cx - half * 0.55, y - 0.2 * u), (cx - half * 0.35, y - 1.6 * u),
+               (cx + half * 0.35, y - 1.6 * u), (cx + half * 0.55, y - 0.2 * u), (cx + half + 1.2 * u, y - 0.9 * u),
+               (cx + half * 0.7, y + 0.5 * u), (cx - half * 0.7, y + 0.5 * u)]
+        pygame.draw.polygon(land, roof, pts)
+        pygame.draw.line(land, lit, pts[0], pts[1], max(1, d // 2))
+        pygame.draw.line(land, lit, pts[4], pts[5], max(1, d // 2))
+
+    # terrace wall and the main hall to the left of the pagoda
+    ground = peak_y + 1.5 * u
+    pygame.draw.rect(land, body, (peak_x - 16 * u, ground - 2 * u, 26 * u, 3 * u))
+    hall_x = peak_x - 9 * u
+    pygame.draw.rect(land, body, (hall_x - 5 * u, ground - 6 * u, 10 * u, 4 * u))
+    eave(hall_x, ground - 6 * u, 6 * u)
+    eave(hall_x, ground - 8.6 * u, 3.6 * u)
+    if glow:
+        for k in range(3):
+            land.fill(glow, (hall_x - 3.5 * u + 2.6 * u * k, ground - 4.6 * u, u, 1.4 * u))
+    # the pagoda: five storeys, each narrower, then a spire
+    y, half = ground - 2 * u, 3.6 * u
+    for storey in range(5):
+        height = 3.2 * u - 0.25 * u * storey
+        pygame.draw.rect(land, body, (peak_x - half * 0.6, y - height, half * 1.2, height))
+        if glow and storey % 2 == 0:
+            land.fill(glow, (peak_x - 0.4 * u, y - height * 0.7, 0.8 * u, 1.0 * u))
+        y -= height
+        eave(peak_x, y, half)
+        half *= 0.84
+    spire = y - 1.6 * u
+    pygame.draw.line(land, roof, (peak_x, y), (peak_x, spire - 3 * u), max(1, d))
+    for k in range(3):
+        pygame.draw.circle(land, roof, (peak_x, spire - k * u), max(1, round(0.55 * u - 0.1 * u * k)))
+    return spire - 3 * u
 
 
 def _height_at(ridge: list[tuple[float, float]], x: float) -> float:
