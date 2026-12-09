@@ -122,3 +122,35 @@ def test_pressing_down_at_the_foot_of_a_ladder_keeps_mei_on_the_floor() -> None:
     assert g.state.player.mode is Mode.CLIMB
     run(g, Controls(down=True), 0.5)
     assert b.y == GROUND
+
+
+def test_mei_lee_climbs_sideways_across_a_wide_net() -> None:
+    from helpers import FLOOR, game, room, run
+
+    from MeiLee.world import Controls, Mode
+    rows = ["." * 12 + "%%%%" + "." * 24] * 6 + ["....P.......%%%%" + "." * 24, FLOOR]
+    g = game(room("a", rows))
+    p = g.state.player
+    p.body.x = 12 * 8 + 4
+    run(g, Controls(up=True), 0.4)
+    assert p.mode is Mode.CLIMB
+    x0 = p.body.x
+    run(g, Controls(right=True), 0.6)
+    assert p.mode is Mode.CLIMB and p.body.x > x0 + 7          # moved at least a column across the net
+
+
+def test_a_ceiling_over_a_net_column_slides_her_to_the_opening() -> None:
+    from helpers import FLOOR, game, room, run
+
+    from MeiLee.world import Controls
+    # column 13 has stone above the net; column 14 runs on up to the ledge above
+    rows = ["." * 40, "............###=" + "=" * 24, "............#%%%" + "." * 24] + \
+           ["............#%%%" + "." * 24] * 5 + ["....P.......#%%%" + "." * 24, FLOOR]
+    rows[1] = "............##." + "=" * 25
+    rows[2] = "............#%%." + "." * 25
+    g = game(room("a", rows))
+    p = g.state.player
+    p.body.x = 13 * 8 + 4
+    y0 = p.body.y
+    run(g, Controls(up=True), 3.0)
+    assert p.body.x >= 14 * 8 and p.body.y < y0 - 40          # moved over to column 14 and kept climbing

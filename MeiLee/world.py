@@ -104,9 +104,9 @@ STRIKE_SHOW_TIME = 0.15        # how long an enemy holds its strike pose (s)
 WARDEN_ENTRY = 1.0             # the Warden steps out this long after Mei Lee arrives (s)
 ARCHER_AIM = 22.0              # a crossbow bolt flies this high above the archer's feet (px)
 CHARIOT_AIM = 26.0             # ... and this high above the chariot's wheels (px)
-CHARIOT_CLEARANCE = 14.0       # Mei Lee's feet this far above the wheels clear the chariot (px)
 CHARIOT_MARGIN = 12.0          # the chariot turns this close to the room's edges (px)
 SAME_LEVEL = 6.0               # feet closer than this count as the same floor (px)
+EPS_X = 0.01                   # sideways tolerance when lining up with a net column (px)
 SPIKE_INSET = 3                # spikes hurt only in the lower part of their tile (px)
 DISC_HALF = (3.0, 2.0)         # half width and half height of a disc (px)
 BLADE_HALF = 3.0               # half size of a blade (px)
@@ -167,6 +167,8 @@ class Player:
     up_held: bool = False
     anim: float = 0.0
     hit: set[int] = field(default_factory=set)       # enemies struck by the current attack
+    cleared: set[int] = field(default_factory=set)   # rolling things she jumped over and is still above
+    slide: int = 0                                   # moving sideways across a net to the next column (-1 or 1)
 
 
 @dataclass(slots=True)
@@ -470,21 +472,50 @@ class Game:
         p, b, pc = self.state.player, self.state.player.body, self.cfg.player
         b.vx = b.vy = 0.0
         h = c.horizontal
+        if p.slide:                                       # finish a move to the next net column first
+            if self._climb_sideways(b, p.slide, pc.climb_speed * dt):
+                p.anim += dt
+                if abs(b.x - ladder_x(b.column)) < EPS_X:
+                    p.slide = 0
+                return
+            p.slide = 0
         if h:
             level = floor_beside(self.view, b, h, pc.step_off_snap)
             if level is not None:
                 b.y, b.facing, b.grounded, b.apex = level, h, True, level
                 p.mode = Mode.RUN
                 return
+            if self._climb_sideways(b, h, pc.climb_speed * dt):
+                p.anim += dt
+                p.slide = 0 if abs(b.x - ladder_x(b.column)) < EPS_X else h
+                return
         direction = int(c.down) - int(c.up)
         if not direction:
             return
         p.anim += dt
         result = climb(b, self.view, direction * pc.climb_speed * dt)
+        if result.blocked and direction < 0:              # a ceiling over this net column: slide to an open one
+            above = math.floor((b.top - EPS) / TILE)
+            for side in (-1, 1):
+                col = b.column + side
+                if (self.view.kind(col, above) in (Tile.LADDER, Tile.AIR)
+                        and self._climb_sideways(b, side, pc.climb_speed * dt)):
+                    p.slide = side
+                    break
         if result.stepped_off:
             p.mode, b.grounded, b.apex = Mode.STAND, True, b.y
         elif result.fell:
             p.mode, b.grounded, b.apex = Mode.AIR, False, b.y
+
+    def _climb_sideways(self, b: Body, h: int, step: float) -> bool:
+        """Across a wide net: move to the next climbable column if it holds the whole body."""
+        centre = ladder_x(b.column)
+        target_col = b.column + h if (b.x - centre) * h >= -EPS_X else b.column
+        if not all(self.view.kind(target_col, r) is Tile.LADDER for r in b.rows()):
+            return False
+        target = ladder_x(target_col)
+        b.x = min(b.x + step, target) if h > 0 else max(b.x - step, target)
+        return True
 
     def _start_punch(self) -> None:
         p = self.state.player
@@ -675,7 +706,7 @@ class Game:
             b.vx = speed
             stopped = barrel.timer <= 0 or self._hazard_boxes(b)
             if barrel.hostile:
-                if self.player_vulnerable() and overlaps(b.box(), s.player.body.box()):
+                if self._run_over(b):
                     self._hurt_player(b.x, "barrel")
                     stopped = True
                 if stopped:
@@ -1170,6 +1201,20 @@ class Game:
         else:
             b.vx, enemy.mode = 0.0, Mode.STAND
 
+    def _run_over(self, roller: Body) -> bool:
+        """Something rolling (a barrel, the chariot) runs Mei Lee down only while she is on her feet.
+
+        In the air she always clears it: a jump at any moment gets her over.
+        """
+        p = self.state.player
+        if not overlaps(roller.box(), p.body.box()):
+            p.cleared.discard(id(roller))                  # passed by: the next pass counts again
+            return False
+        if p.mode is Mode.AIR or not p.body.grounded or id(roller) in p.cleared:
+            p.cleared.add(id(roller))                      # jumped over it: landing on its far side is safe
+            return False
+        return self.player_vulnerable()
+
     def _chariot_think(self, enemy: Enemy, dt: float) -> None:
         """Race from wall to wall, trampling Mei Lee unless she is above it; the rider shoots bolts."""
         b, pb, e = enemy.body, self.state.player.body, self.cfg.enemies
@@ -1187,8 +1232,7 @@ class Game:
             enemy.throw_timer = e.chariot_shoot_every
             self.state.discs.append(Disc(b.x + b.facing * 6, b.y - CHARIOT_AIM, b.facing * e.bolt_speed, True, "bolt"))
             self.state.events.append("shoot")
-        feet_clear = pb.y < b.y - CHARIOT_CLEARANCE
-        if not feet_clear and self.player_vulnerable() and overlaps(b.box(), pb.box()):
+        if self._run_over(b):
             self._hurt_player(b.x, "trampled")
 
     def _enemy_strike(self, enemy: Enemy) -> None:

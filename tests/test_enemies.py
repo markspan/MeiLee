@@ -108,3 +108,20 @@ def test_the_war_chariot_races_wall_to_wall_and_tramples() -> None:
         run(g, Controls(), STEP)
         seen.add(chariot.body.facing)
     assert seen == {1, -1}                                               # it turned at a wall
+
+
+def test_a_jump_always_clears_a_rolling_barrel_or_the_chariot() -> None:
+    from MeiLee.world import Mode as M
+    rows = ["#.............................R.......#", "#....P.................................#",
+            "########################################"]
+    g = game(room("a", rows), overrides=("enemies.chariot_entry=0", "enemies.chariot_shoot_every=999"))
+    run(g, Controls(), 0.1)
+    chariot = next(e for e in g.state.enemies if e.kind is Kind.CHARIOT)
+    chariot.body.facing, chariot.throw_timer = -1, 999.0          # no bolts: this is about trampling
+    lives = g.state.lives
+    p = g.state.player.body
+    for _ in range(400):                                        # jump each time it comes close
+        near = abs(chariot.body.x - p.x) < chariot.body.half_width + 14
+        run(g, Controls(up=near and g.state.player.mode is not M.AIR), STEP)
+        run(g, Controls(), STEP)
+    assert g.state.lives == lives and g.state.player.mode is not M.DOWN
