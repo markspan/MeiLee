@@ -23,8 +23,8 @@ her away. She came back the next day, and the day after that, until he gave
 in. For seven summers he taught her to strike, to leap and to climb, and to
 keep her guard up when she was tired.
 
-One winter night a creature half man, half dragon climbed to the summit,
-scales of jade and a mane like fire. The monks fled before him, and
+One winter night a creature like a festival lion-dragon come alive climbed to
+the summit, red and gold, with a mane of white fur and eyes like lamps. The monks fled before him, and
 afterwards they called him only the Dragon Warden. He tore the jade seals from the gates and scattered them
 through the monastery. He woke the Golems, the stone guardians, from their
 long sleep under the mountain, and gave the masked Crows, thieves and hired
@@ -103,7 +103,7 @@ And at the top, under the moon, the Warden.
   <tr>
     <td valign="top"><b>Crows</b> are quick, masked fighters, thieves and hired hands from the high passes. They carry long staves, follow Mei Lee up and down ladders and swing high: duck under the swing.</td>
     <td valign="top"><b>Golems</b> are the monastery's stone guardians, half as tall again as Mei Lee. They stand as grey statues until she walks past, then shake off the stone. They punch low, so ducking will not save her. They leap up to her floor or drop down to it, and the ground shakes where they land. They heave barrels to roll at her too.</td>
-    <td valign="top"><b>The Dragon Warden</b> waits on the summit, half man and half dragon. He breathes fire, high and low in turn: duck the high flames, jump the low ones, then close in. His scales take a lot of punishment.</td>
+    <td valign="top"><b>The Dragon Warden</b> waits on the summit, a festival lion-dragon come to life. He breathes fire, high and low in turn: duck the high flames, jump the low ones, then close in. His scales take a lot of punishment.</td>
   </tr>
   <tr>
     <td align="center"><img src="docs/images/portrait_archer.png" width="240" alt="A terracotta archer with a crossbow"></td>
