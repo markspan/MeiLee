@@ -16,7 +16,7 @@ books and treasures are described in :mod:`MeiLee.items`.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 
 from .config import Config
@@ -112,6 +112,9 @@ DISC_HALF = (3.0, 2.0)         # half width and half height of a disc (px)
 BLADE_HALF = 3.0               # half size of a blade (px)
 FRICTION = 6.0                 # decay rate of knock-back speed (1/s)
 SHAKE_TIME = 0.4               # how long the ground shakes when a Golem lands (s)
+HOPPERS = frozenset({Kind.CROW, Kind.ARCHER, Kind.WARDEN})  # foes that hop obstacles (Golems leap)
+HOP_LOOKAHEAD = 1.5            # how long a planned hop is played out before giving up (s)
+HOP_STEP = 1 / 50              # time step of that play-out (s): the game's own
 BARREL_RANGE = 56.0            # a Golem rolls barrels at Mei Lee only when she is further away than this (px)
 
 
@@ -186,7 +189,8 @@ class Enemy:
     anim: float = 0.0
     action: str = ""            # what a wind-up leads to: "punch", "leap" or "barrel"
     leap_timer: float = 0.0     # Golems: time until the next leap
-    barrel_timer: float = 0.0   # Golems: time until the next barrel
+    barrel_timer: float = 0.0   # time until the next barrel it rolls or kicks
+    hop_timer: float = 0.0      # time until it may hop again
     leap_vx: float = 0.0        # Golems: sideways speed held through a leap (px/s)
 
 
@@ -682,11 +686,12 @@ class Game:
                 self._add_score(self.cfg.score.hit)
                 s.events += ["roll", "deflect"]
 
-    def _smash_crate(self, col: int, row: int) -> None:
+    def _smash_crate(self, col: int, row: int, by_player: bool = True) -> None:
         s, ic = self.state, self.cfg.items
         s.cleared[s.room].add((col, row))
         self._build_views()
-        self._add_score(self.cfg.score.crate)
+        if by_player:
+            self._add_score(self.cfg.score.crate)
         s.events.append("smash")
         x, y = ladder_x(col), float((row + 1) * TILE)
         s.bursts.append(Burst("splinters", x, y - TILE / 2, s.time))
@@ -849,7 +854,7 @@ class Game:
             enemy = Enemy(self._ident, kind, body, self._max_hp(kind))
             enemy.throw_timer = (self.cfg.enemies.archer_shoot_every / 2 if kind in (Kind.ARCHER, Kind.CHARIOT)
                                  else self.cfg.enemies.warden_throw_every)
-            enemy.barrel_timer = self.cfg.enemies.golem_barrel_every / 2
+            enemy.barrel_timer = self.cfg.enemies.golem_barrel_every / 2 if kind is Kind.GOLEM else 0.0
             enemy.leap_timer = self.cfg.enemies.golem_leap_every / 2
             if kind is Kind.GOLEM and self.cfg.enemies.golem_statues:
                 enemy.mode = Mode.STATUE
@@ -889,6 +894,7 @@ class Game:
         enemy.cooldown = max(0.0, enemy.cooldown - dt)
         enemy.leap_timer = max(0.0, enemy.leap_timer - dt)
         enemy.barrel_timer = max(0.0, enemy.barrel_timer - dt)
+        enemy.hop_timer = max(0.0, enemy.hop_timer - dt)
         if enemy.mode is Mode.STATUE:
             self._statue_watch(enemy)
             return
@@ -918,11 +924,14 @@ class Game:
             return
         if enemy.mode is Mode.CLIMB:
             self._enemy_climb(enemy, dt)
-        elif enemy.mode is Mode.AIR:                      # a Golem's leap: it keeps its sideways speed
+        elif enemy.mode is Mode.AIR:                      # a leap or a hop: it keeps its sideways speed
             b.vx = enemy.leap_vx
             result = self._physics(b, dt, self.enemy_view)
             if result.landed or b.grounded:
-                self._golem_lands(enemy)
+                if enemy.kind is Kind.GOLEM:
+                    self._golem_lands(enemy)
+                else:
+                    enemy.mode, enemy.anim, b.vx = Mode.STAND, 0.0, 0.0
         else:
             if b.grounded:
                 if enemy.kind is Kind.WARDEN:
@@ -952,7 +961,12 @@ class Game:
             self.state.events.append("awaken")
 
     def _walk(self, enemy: Enemy, direction: int, speed: float, drop: bool = False) -> None:
-        """Walk on, but never into spikes or a wall, nor off a ledge unless ``drop``."""
+        """Walk on, but never into spikes or a wall, nor off a ledge unless ``drop``.
+
+        A Crow, an archer or the Warden that finds the way barred kicks a barrel in its path at Mei
+        Lee, or hops over what is in the way (a crate, a barrel, a step, a gap or spikes) when a hop
+        lands it safely further on.
+        """
         b, view = enemy.body, self.enemy_view
         b.facing = direction
         probe = math.floor((b.x + direction * (b.half_width + 1)) / TILE)
@@ -961,8 +975,47 @@ class Game:
         if ((not drop and not supports(view, probe, row)) or view.kind(probe, row - 1) is Tile.SPIKES
                 or any(is_solid(view, probe, r) for r in range(head, row))):
             b.vx, enemy.mode = 0.0, Mode.STAND
+            if enemy.kind in HOPPERS and not self._kick_barrel(enemy, direction, probe, row - 1):
+                self._hop(enemy, direction)
         else:
             b.vx, enemy.mode = direction * speed, Mode.RUN
+
+    def _kick_barrel(self, enemy: Enemy, direction: int, col: int, row: int) -> bool:
+        """A standing barrel in the way, with Mei Lee beyond it on this floor: send it rolling at her."""
+        e, b, pb = self.cfg.enemies, enemy.body, self.state.player.body
+        if (self.enemy_view.kind(col, row) is not Tile.BARREL or e.kick_every <= 0 or enemy.barrel_timer > 0
+                or abs(pb.y - b.y) > SAME_LEVEL or (pb.x - b.x) * direction <= 0 or not self.player_vulnerable()):
+            return False
+        self._roll_barrel(col, row, direction, hostile=True)
+        enemy.barrel_timer = e.kick_every
+        enemy.mode, enemy.timer, enemy.anim, enemy.action = Mode.STRIKE, STRIKE_SHOW_TIME * 2, 0.0, "kick"
+        self.state.events.append("kick")
+        return True
+
+    def _hop(self, enemy: Enemy, direction: int) -> bool:
+        """Hop forward if the arc lands on firm, safe ground at least a tile on and no lower than now."""
+        e, b = self.cfg.enemies, enemy.body
+        if enemy.hop_timer > 0:
+            return False
+        enemy.hop_timer = e.hop_every
+        landing = self._hop_landing(b, direction)
+        if landing is None or (landing.x - b.x) * direction < TILE or landing.y > b.y + EPS \
+                or self._hazard_boxes(landing):
+            return False
+        b.vx, b.vy, b.grounded, b.apex = direction * e.hop_speed, -e.hop_jump, False, b.y
+        enemy.leap_vx, enemy.mode, enemy.anim, enemy.action = b.vx, Mode.AIR, 0.0, ""
+        self.state.events.append("hop")
+        return True
+
+    def _hop_landing(self, b: Body, direction: int) -> Body | None:
+        """Where a hop from here would come down (played out on the sealed view), or None."""
+        e, p = self.cfg.enemies, self.cfg.player
+        trial = replace(b, vx=direction * e.hop_speed, vy=-e.hop_jump, grounded=False, apex=b.y)
+        for _ in range(round(HOP_LOOKAHEAD / HOP_STEP)):
+            trial.vx = direction * e.hop_speed
+            if move(trial, self.enemy_view, HOP_STEP, p.gravity, p.max_fall).landed:
+                return trial
+        return None
 
     def _reach(self, kind: Kind) -> int:
         e = self.cfg.enemies
@@ -1246,7 +1299,12 @@ class Game:
         ahead = math.floor((b.x + b.facing * (b.half_width + 2)) / TILE)
         row = math.floor((b.y - 2) / TILE)
         near_edge = not CHARIOT_MARGIN <= b.x + b.facing * b.half_width <= FIELD_W - CHARIOT_MARGIN
-        if near_edge or is_solid(self.enemy_view, ahead, row):
+        kind = self.enemy_view.kind(ahead, row)
+        if not near_edge and kind is Tile.CRATE:
+            self._smash_crate(ahead, row, by_player=False)          # straight through a crate
+        elif not near_edge and kind is Tile.BARREL:
+            self._roll_barrel(ahead, row, b.facing, hostile=True)   # a barrel bowls on ahead of it
+        elif near_edge or is_solid(self.enemy_view, ahead, row):
             b.facing = -b.facing                                    # wheel round at the wall
         b.vx, enemy.mode = b.facing * e.chariot_speed, Mode.RUN
         enemy.throw_timer -= dt

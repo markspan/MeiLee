@@ -79,6 +79,11 @@ existing games (names, characters, art, music, levels, look).
   without a life), drop off ledges toward her, and roll hostile barrels
   (`RollingBarrel.hostile`) that her blows send back. `Enemy.action` says
   what a wind-up leads to.
+* Crows, archers and the Warden (`world.HOPPERS`) that find their way barred
+  kick a standing barrel at Mei Lee (`_kick_barrel`, `enemies.kick_every`)
+  or hop over the crate, barrel, step, gap or spikes in the way when a hop
+  played out on the sealed view lands safely (`_hop`, `_hop_landing`,
+  `enemies.hop_*`). The chariot smashes crates and bowls barrels on ahead.
 * Fire is edge-triggered: standing = punch, moving or airborne = flying
   kick. Jump needs a fresh press of up; holding up climbs.
 * A gate group opens when every room listing it in `unlocks` has no seals.

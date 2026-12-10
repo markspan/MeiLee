@@ -365,6 +365,8 @@ CROW_MOVES: dict[str, tuple[Rig, ...]] = {
                     weapon=-20, tilt=-6, flow=90),),
     "down": (Rig(thigh=(16, 6), knee=(26, 10), shoulder=(128, 90), elbow=(20, 20), weapon=86, tilt=-90, flow=90),),
     "fall": (Rig(lean=4, thigh=(25, -10), knee=(35, 25), shoulder=(120, 60), elbow=(30, 30), weapon=40, flow=110),),
+    "leap": (Rig(lean=16, thigh=(78, 40), knee=(100, 84), foot=(10, 20), shoulder=(140, 40), elbow=(40, 60),
+                 weapon=60, flow=130),),                                  # knees tucked over a crate
     "climb": CLIMB,
 }
 
@@ -683,6 +685,8 @@ WARDEN_MOVES: dict[str, tuple[Rig, ...]] = {
     "down": (Rig(crouch=0.46, lean=30, head=34, thigh=(70, -10), knee=(76, 120), foot=(0, 60),
                  shoulder=(50, 10), elbow=(10, 30), flow=0, holding=False),),
     "fall": (Rig(lean=4, thigh=(24, -10), knee=(30, 20), shoulder=(100, 50), elbow=(30, 30), flow=90),),
+    "leap": (Rig(lean=12, thigh=(70, 34), knee=(96, 80), foot=(10, 20), shoulder=(110, 40), elbow=(40, 50),
+                 flow=120),),
 }
 
 
@@ -802,6 +806,8 @@ ARCHER_MOVES: dict[str, tuple[Rig, ...]] = {
     "down": (Rig(lean=0, head=-12, thigh=(22, 8), knee=(34, 14), foot=(30, 30), shoulder=(140, 100), elbow=(22, 34),
                  tilt=-90, flow=90, holding=False),),
     "fall": (Rig(lean=4, thigh=(24, -10), knee=(30, 20), shoulder=(100, 50), elbow=(30, 30), weapon=30, flow=90),),
+    "leap": (Rig(lean=12, thigh=(70, 34), knee=(96, 80), foot=(10, 20), shoulder=(100, 40), elbow=(40, 50),
+                 weapon=30, flow=110),),
     "climb": CLIMB,
 }
 

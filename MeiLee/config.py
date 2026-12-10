@@ -167,6 +167,12 @@ class EnemyConfig:
     chariot_entry: float = param(3.0, "Time after reaching the summit before the chariot charges in.", "s")
     chariot_shoot_every: float = param(2.0, "Time between the chariot archer's bolts.", "s")
     bolt_speed: float = param(170.0, "Speed of a crossbow bolt (it flies at chest height: duck).", "px/s")
+    hop_jump: float = param(200.0, "Upward speed of a foe's hop over a crate, barrel, step or gap "
+                                   "(Crows, archers, the Warden; Golems leap).", "px/s")
+    hop_speed: float = param(70.0, "Sideways speed held through a foe's hop.", "px/s")
+    hop_every: float = param(0.8, "Least time between a foe's hops (also after finding no safe hop).", "s")
+    kick_every: float = param(3.0, "Least time between barrels a Crow, archer or the Warden kicks at Mei Lee; "
+                                   "0 for none.", "s")
     follow_delay: float = param(0.8, "In rooms that keep their foes (the summit), the least time an awake "
                                      "foe takes to follow Mei Lee into the next room.", "s")
     disc_speed: float = param(120.0, "Speed of the Dragon Warden's fireballs.", "px/s")

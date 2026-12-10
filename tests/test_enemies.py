@@ -125,3 +125,34 @@ def test_a_jump_always_clears_a_rolling_barrel_or_the_chariot() -> None:
         run(g, Controls(up=near and g.state.player.mode is not M.AIR), STEP)
         run(g, Controls(), STEP)
     assert g.state.lives == lives and g.state.player.mode is not M.DOWN
+
+
+# ------------------------------------------------------------ resourceful foes
+def test_a_crow_hops_over_a_crate_in_its_way() -> None:
+    g = game(room("a", [".P..............x.........c", FLOOR]), overrides=("enemies.crow_entry=0",))
+    events = run(g, Controls(down=True), 4.0)
+    crow = g.state.enemies[0]
+    assert "hop" in events
+    assert crow.body.x < 16 * TILE and crow.body.y == g.state.player.body.y       # past the crate, on the floor
+
+
+def test_a_crow_kicks_a_standing_barrel_at_mei_lee() -> None:
+    g = game(room("a", [".P..............k.........c", FLOOR]), overrides=("enemies.crow_entry=0",))
+    events = run(g, Controls(down=True), 2.5)
+    assert "kick" in events
+    assert any(barrel.hostile and barrel.body.vx < 0 for barrel in g.state.barrels) or "hurt" in events
+
+
+def test_a_crow_will_not_hop_into_a_spike_pit() -> None:
+    g = game(room("a", [".P........^^^^^^^^^^^^......c", FLOOR]), overrides=("enemies.crow_entry=0",))
+    events = run(g, Controls(down=True), 3.0)
+    crow = g.state.enemies[0]
+    assert "hop" not in events and crow.body.x > 22 * TILE and crow.mode is not Mode.DOWN
+
+
+def test_the_war_chariot_smashes_through_a_crate() -> None:
+    g = game(room("a", ["P", "##########", "", "", "", "", "............x..........R", FLOOR]),
+             overrides=("enemies.chariot_entry=0",))
+    run(g, Controls(), 3.0)
+    assert (12, 20) in g.state.cleared["a"]                  # Mei Lee waits up on the ledge, out of its way
+    assert g.state.score == 0                                # nobody scores for the chariot's work
