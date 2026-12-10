@@ -170,6 +170,8 @@ class EnemyConfig:
     hop_jump: float = param(200.0, "Upward speed of a foe's hop over a crate, barrel, step or gap "
                                    "(Crows, archers, the Warden; Golems leap).", "px/s")
     hop_speed: float = param(70.0, "Sideways speed held through a foe's hop.", "px/s")
+    hop_drop: int = param(4, "A foe hops down from a crate or ledge onto ground at most this far below, when "
+                             "Mei Lee is not above it.", "tiles")
     hop_every: float = param(0.8, "Least time between a foe's hops (also after finding no safe hop).", "s")
     kick_every: float = param(3.0, "Least time between barrels a Crow, archer or the Warden kicks at Mei Lee; "
                                    "0 for none.", "s")

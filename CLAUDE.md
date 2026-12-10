@@ -82,7 +82,8 @@ existing games (names, characters, art, music, levels, look).
 * Crows, archers and the Warden (`world.HOPPERS`) that find their way barred
   kick a standing barrel at Mei Lee (`_kick_barrel`, `enemies.kick_every`)
   or hop over the crate, barrel, step, gap or spikes in the way when a hop
-  played out on the sealed view lands safely (`_hop`, `_hop_landing`,
+  played out on the sealed view lands safely, down off a crate or ledge
+  only when Mei Lee is not above (`_hop`, `_hop_landing`,
   `enemies.hop_*`). The chariot smashes crates and bowls barrels on ahead.
 * Fire is edge-triggered: standing = punch, moving or airborne = flying
   kick. Jump needs a fresh press of up; holding up climbs.

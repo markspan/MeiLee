@@ -993,13 +993,19 @@ class Game:
         return True
 
     def _hop(self, enemy: Enemy, direction: int) -> bool:
-        """Hop forward if the arc lands on firm, safe ground at least a tile on and no lower than now."""
+        """Hop forward if the arc lands on firm, safe ground at least a tile on.
+
+        It may come down lower (off a crate or a ledge, ``enemies.hop_drop`` tiles at most) only when
+        Mei Lee is not above it, so it never gives up the height it needs to reach her.
+        """
         e, b = self.cfg.enemies, enemy.body
         if enemy.hop_timer > 0:
             return False
         enemy.hop_timer = e.hop_every
         landing = self._hop_landing(b, direction)
-        if landing is None or (landing.x - b.x) * direction < TILE or landing.y > b.y + EPS \
+        may_drop = self.state.player.body.y >= b.y - SAME_LEVEL
+        lowest = b.y + (e.hop_drop * TILE if may_drop else 0.0) + EPS
+        if landing is None or (landing.x - b.x) * direction < TILE or landing.y > lowest \
                 or self._hazard_boxes(landing):
             return False
         b.vx, b.vy, b.grounded, b.apex = direction * e.hop_speed, -e.hop_jump, False, b.y

@@ -156,3 +156,17 @@ def test_the_war_chariot_smashes_through_a_crate() -> None:
     run(g, Controls(), 3.0)
     assert (12, 20) in g.state.cleared["a"]                  # Mei Lee waits up on the ledge, out of its way
     assert g.state.score == 0                                # nobody scores for the chariot's work
+
+
+def test_a_crow_on_a_crate_hops_down_to_mei_lee() -> None:
+    g = game(room("a", [".P..............c", "................x", FLOOR]), overrides=("enemies.crow_entry=0",))
+    run(g, Controls(down=True), 3.0)
+    crow = g.state.enemies[0]
+    assert crow.body.y == g.state.player.body.y and crow.body.x < 16 * TILE
+
+
+def test_a_crow_does_not_hop_down_when_mei_lee_is_above_it() -> None:
+    rows = ["", ".P", "######", "", "", "", "................c", "................x", FLOOR]
+    g = game(room("a", rows), overrides=("enemies.crow_entry=0",))
+    events = run(g, Controls(down=True), 3.0)
+    assert "hop" not in events and g.state.enemies[0].body.y == 20 * TILE
