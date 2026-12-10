@@ -149,9 +149,10 @@ def room_seed(room: Room) -> int:
     return sum(map(ord, room.key)) * 31
 
 
-def backdrop(theme: str, w: int, h: int, seed: int, detail: int, volcano_chance: float = 0.0) -> pygame.Surface:
+def backdrop(theme: str, w: int, h: int, seed: int, detail: int, volcano_chance: float = 0.0,
+             backdrop: str = "mountains") -> pygame.Surface:
     """The painted background of a room (or a title screen) as one still picture."""
-    return backdrop_layers(theme, w, h, seed, detail, volcano_chance).still()
+    return backdrop_layers(theme, w, h, seed, detail, volcano_chance, backdrop).still()
 
 
 def backdrop_layers(theme: str, w: int, h: int, seed: int, detail: int, volcano_chance: float = 0.0,
@@ -805,7 +806,8 @@ def _exposed(room: Room, col: int, row: int) -> bool:
 def render_static(room: Room, detail: int, volcano_chance: float = 0.0) -> pygame.Surface:
     """Backdrop and the tiles that never change, flattened into one still picture."""
     t = TILE * detail
-    surface = backdrop(room.theme, COLUMNS * t, ROWS * t, room_seed(room), detail, volcano_chance)
+    surface = backdrop(room.theme, COLUMNS * t, ROWS * t, room_seed(room), detail, volcano_chance,
+                       room.look("backdrop"))
     surface.blit(paint_tiles(room, detail), (0, 0))
     return surface
 

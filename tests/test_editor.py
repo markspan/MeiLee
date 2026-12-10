@@ -118,3 +118,14 @@ def test_f6_to_f8_cycle_a_rooms_looks_and_the_file_keeps_them(editor: Editor) ->
     ed.next_look("backdrop")
     ed.save()
     assert load_rooms(ed.path)["gate"].look("backdrop") == "great-temple"
+
+
+def test_the_editor_shows_a_rooms_backdrop(editor: Editor) -> None:
+    """The still the editor paints follows the room's backdrop setting (the summit's temple)."""
+    ed = editor
+    ed.draft.style.pop("backdrop", None)
+    ed.changed(ed.key)
+    plain = pygame.image.tobytes(ed.static(ed.draft), "RGB")
+    ed.draft.style["backdrop"] = "great-temple"
+    ed.changed(ed.key)
+    assert pygame.image.tobytes(ed.static(ed.draft), "RGB") != plain
