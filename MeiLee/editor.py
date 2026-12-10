@@ -101,14 +101,16 @@ class Draft:
     exits: dict[str, str]
     unlocks: set[str]
     style: dict[str, str] = field(default_factory=dict)
+    persist: str = ""
 
     @classmethod
     def from_room(cls, room: Room) -> Draft:
         return cls(room.key, room.name, room.theme, [list(r) for r in room.rows], dict(room.exits), set(room.unlocks),
-                   dict(room.style))
+                   dict(room.style), room.persist)
 
     def room(self) -> Room:
-        return make_room(self.key, self.name, self.theme, self.rows, self.exits, self.unlocks, self.style)
+        return make_room(self.key, self.name, self.theme, self.rows, self.exits, self.unlocks, self.style,
+                         self.persist)
 
 
 def editor_detail(default: int = 3) -> int:

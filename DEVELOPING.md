@@ -86,7 +86,7 @@ every setting with comments.
 
 ## Rooms
 
-The forty rooms are in `MeiLee/data/rooms.txt`, one block per room: a
+The forty-two rooms are in `MeiLee/data/rooms.txt`, one block per room: a
 `[key]` line, settings (name, theme, exits, which gate groups it unlocks)
 and a 40 x 22 tile map between bars. The legend is at the top of the file;
 besides the scenery and the figures it places crates (`x`), barrels (`k`),
@@ -98,6 +98,15 @@ exactly as it reads it.
 Gates come in thirteen groups, `A` to `N` without `H` (which is the
 ladder). A group opens when every room listing it in `unlocks` has given up
 all its seals.
+
+Rooms with the same `persist` name keep their foes: leaving one stores its
+foes where they are, with the damage they have taken and those still to
+appear, and coming back finds them there. When Mei Lee goes sideways into
+another room of the same name, every awake foe follows her in through the
+edge she used, after the time it needs to walk to that edge
+(`enemies.follow_delay` at the least). Statues stay put. The summit is
+three such rooms (`summit-west`, `summit`, `summit-east`): the Warden
+starts in the middle and the battle music plays in all three.
 
 Crates and barrels are props: solid tiles (Mei Lee can stand on them) until
 a blow smashes a crate or sends a barrel rolling, which the room remembers.
@@ -150,7 +159,7 @@ MeiLee/
   config.py     every setting, TOML layering, generated documentation
   font.py       the game's 5x7 pixel font
   app.py        window, fixed-timestep loop, scenes
-  data/rooms.txt  the forty rooms
+  data/rooms.txt  the forty-two rooms
   data/story.txt  the backstory on the title scroll
   data/chronicle.txt  the ten pages found in books
 tools/

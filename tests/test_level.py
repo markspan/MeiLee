@@ -11,7 +11,7 @@ from MeiLee.levelcheck import check
 
 def test_the_game_rooms_are_valid() -> None:
     game_rooms = load_rooms()
-    assert len(game_rooms) == 40
+    assert len(game_rooms) == 42
     assert validate(game_rooms) == []
     for r in game_rooms.values():
         assert len(r.rows) == ROWS and all(len(line) == COLUMNS for line in r.rows)

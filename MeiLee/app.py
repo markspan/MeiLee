@@ -10,7 +10,7 @@ import pygame
 
 from .audio import Audio
 from .config import Config
-from .level import Marker, Room
+from .level import Marker, Room, realm
 from .music import track_for
 from .render import SCREEN_H, SCREEN_W, Renderer
 from .world import Controls, Game, Phase
@@ -138,7 +138,8 @@ class App:
             self._present(tick=False)
             s = game.state
             room = self.rooms[s.room]
-            boss = any(marker is Marker.WARDEN for marker, _, _ in room.markers)
+            boss = any(marker is Marker.WARDEN for key in realm(self.rooms, s.room)   # the Warden roams the summit
+                       for marker, _, _ in self.rooms[key].markers)
             self.audio.music(None if s.phase in (Phase.GAME_OVER, Phase.VICTORY) else track_for(room.theme, boss))
             if s.phase is Phase.GAME_OVER and s.phase_timer >= self.cfg.game.game_over_time:
                 return game

@@ -39,7 +39,7 @@ existing games (names, characters, art, music, levels, look).
   40 x 22 tiles per room. Logic runs at a fixed 50 Hz and never sees pixels:
   `screen.detail` (default 4) is pixels per unit, applied only when drawing
   (`render.py`, `scenery.py`, `raster.Canvas(detail=...)`).
-* The world is 40 rooms on an 8 x 6 grid (`level.layout`). When adding or
+* The world is 42 rooms on an 8 x 6 grid (`level.layout`). When adding or
   changing rooms: `level.validate` and `python -m MeiLee.levelcheck`
   must pass, and the random-play soak in `tests/test_rooms.py` catches
   spawn points and seals placed where figures cannot stand.
@@ -82,6 +82,9 @@ existing games (names, characters, art, music, levels, look).
 * Fire is edge-triggered: standing = punch, moving or airborne = flying
   kick. Jump needs a fresh press of up; holding up climbs.
 * A gate group opens when every room listing it in `unlocks` has no seals.
+* Rooms sharing a `persist` name (`level.realm`; the three summit rooms) keep
+  their foes in `GameState.kept`; awake foes follow Mei Lee sideways between
+  them as `GameState.arriving` (`Game._leave_room`, `_followers_arrive`).
 * Crates (`x`) and barrels (`k`) are `level.PROPS`: in `SOLID` until the
   room's `GameState.cleared` set holds them (`RoomView(cleared=...)`).
   `levelcheck` treats them as cleared; `level.FIXED` is the solid that never
@@ -94,4 +97,4 @@ existing games (names, characters, art, music, levels, look).
 ## Ideas for next steps
 
 Ask before starting any of these: joystick support, a high-score table saved
-to disk, saving progress through the 40 rooms.
+to disk, saving progress through the 42 rooms.

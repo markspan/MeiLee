@@ -31,7 +31,7 @@ from .items import (
     crate_holds,
     treasure_body,
 )
-from .level import COLUMNS, FIELD_H, FIELD_W, PROPS, ROWS, SOLID, TILE, Marker, Room, Tile, start_room
+from .level import COLUMNS, FIELD_H, FIELD_W, PROPS, ROWS, SOLID, TILE, Marker, Room, Tile, realm, start_room
 from .physics import (
     EPS,
     Body,
@@ -190,6 +190,26 @@ class Enemy:
     leap_vx: float = 0.0        # Golems: sideways speed held through a leap (px/s)
 
 
+Pending = tuple[Kind, int, int, float]      # a foe still to appear: kind, column, row, when (room time, s)
+
+
+@dataclass(slots=True)
+class Kept:
+    """The foes of a room that keeps them (``Room.persist``), as Mei Lee left it."""
+
+    enemies: list[Enemy]
+    pending: list[Pending]
+
+
+@dataclass(slots=True)
+class Follower:
+    """A foe on its way into Mei Lee's room from the one she left."""
+
+    enemy: Enemy
+    due: float                  # room time when it steps in (s)
+    x: float                    # where it steps in: just inside the edge she came through
+
+
 @dataclass(slots=True)
 class Disc:
     """A missile in flight: the Dragon Warden's fireball or a crossbow bolt."""
@@ -231,7 +251,9 @@ class GameState:
     enemies: list[Enemy] = field(default_factory=list)
     discs: list[Disc] = field(default_factory=list)
     blades: list[Blade] = field(default_factory=list)
-    pending: list[tuple[Kind, int, int, float]] = field(default_factory=list)
+    pending: list[Pending] = field(default_factory=list)
+    kept: dict[str, Kept] = field(default_factory=dict)          # rooms that keep their foes, as left
+    arriving: list[Follower] = field(default_factory=list)       # foes following Mei Lee into this room
     collected: dict[str, set[tuple[int, int]]] = field(default_factory=dict)
     cleared: dict[str, set[tuple[int, int]]] = field(default_factory=dict)    # crates smashed, barrels rolled
     read: dict[str, set[tuple[int, int]]] = field(default_factory=dict)       # books read
@@ -340,6 +362,7 @@ class Game:
         self._update_blades(dt)
         self._update_barrels(dt)
         self._spawn_enemies()
+        self._followers_arrive()
         for enemy in s.enemies:
             self._update_enemy(enemy, dt)
         self._update_discs(dt)
@@ -1272,6 +1295,7 @@ class Game:
         s, e = self.state, self.cfg.enemies
         s.visited.add(s.room)
         s.room_time = 0.0
+        kept = s.kept.pop(s.room, None) if self.room.persist else None
         s.enemies.clear()
         s.discs.clear()
         s.barrels.clear()
@@ -1282,8 +1306,64 @@ class Game:
                     for c, r in room.positions(Marker.BLADE)]
         delays = {Kind.CROW: e.crow_entry, Kind.GOLEM: 0.0, Kind.WARDEN: WARDEN_ENTRY,   # Golems wait as statues
                   Kind.ARCHER: e.archer_entry, Kind.CHARIOT: e.chariot_entry}
-        s.pending = [(MARKER_KIND[m], c, r, delays[MARKER_KIND[m]]) for m, c, r in room.markers
-                     if m in MARKER_KIND]
+        if kept is not None:                            # back in a room that kept its foes
+            s.enemies, s.pending = kept.enemies, kept.pending
+        else:
+            s.pending = [(MARKER_KIND[m], c, r, delays[MARKER_KIND[m]]) for m, c, r in room.markers
+                         if m in MARKER_KIND]
+
+    # ------------------------------------------------- rooms that keep their foes
+    def _leave_room(self, side: str, target: str) -> None:
+        """Before Mei Lee goes through ``side``: a room that keeps its foes stores them, and its awake
+        foes follow her if she goes sideways into a room of the same group."""
+        s = self.state
+        if not self.room.persist:
+            s.arriving = []
+            return
+        for follower in s.arriving:                     # those still on their way have reached this room
+            self._step_in(follower)
+        follow = side in ("left", "right") and target in realm(self.rooms, s.room)
+        going = [e for e in s.enemies if follow and e.mode not in (Mode.STATUE, Mode.DEFEATED)]
+        s.kept[s.room] = Kept([e for e in s.enemies if e not in going],
+                              [(k, c, r, max(0.0, due - s.room_time)) for k, c, r, due in s.pending])
+        exit_x = FIELD_W if side == "right" else 0.0
+        s.arriving = [Follower(e, self._follow_time(e, exit_x),
+                               e.body.half_width + 1.0 if side == "right" else FIELD_W - e.body.half_width - 1.0)
+                      for e in going]
+        s.enemies = []
+
+    def _follow_time(self, enemy: Enemy, exit_x: float) -> float:
+        """How long ``enemy`` takes to reach the edge Mei Lee left by (getting up first if it is down)."""
+        speed = getattr(self.cfg.enemies, f"{enemy.kind.name.lower()}_speed")
+        busy = enemy.timer if enemy.mode in (Mode.DOWN, Mode.STAGGER, Mode.WINDUP, Mode.STRIKE) else 0.0
+        return max(self.cfg.enemies.follow_delay, busy + abs(exit_x - enemy.body.x) / speed)
+
+    def _followers_arrive(self) -> None:
+        s = self.state
+        for follower in [f for f in s.arriving if f.due <= s.room_time]:
+            s.arriving.remove(follower)
+            self._step_in(follower)
+            s.events.append("enemy")
+
+    def _step_in(self, follower: Follower) -> None:
+        """Put a following foe just inside the edge, standing on the floor below where it left."""
+        s, enemy = self.state, follower.enemy
+        b = enemy.body
+        b.x = follower.x
+        column = math.floor(b.x / TILE)
+        row = max(1, round(b.y / TILE))
+        while row < ROWS and not (supports(self.enemy_view, column, row)
+                                  and not is_solid(self.enemy_view, column, row - 1)):
+            row += 1
+        if row < ROWS:
+            b.y = float(row * TILE)
+        b.vx = b.vy = 0.0
+        b.grounded, b.apex = True, b.y
+        b.facing = 1 if s.player.body.x >= b.x else -1
+        if enemy.mode is Mode.DOWN:
+            enemy.hp = self._max_hp(enemy.kind)
+        enemy.mode, enemy.timer, enemy.climb_dir, enemy.anim = Mode.STAND, 0.0, 0, 0.0
+        s.enemies.append(enemy)
 
     def _use_exits(self) -> None:
         s, b = self.state, self.state.player.body
@@ -1293,6 +1373,7 @@ class Game:
                  ("up", middle < 0, 0, FIELD_H), ("down", middle > FIELD_H, 0, -FIELD_H))
         for side, crossed, dx, dy in moves:
             if crossed and side in exits:
+                self._leave_room(side, exits[side])
                 s.room = exits[side]
                 b.x += dx
                 b.y += dy

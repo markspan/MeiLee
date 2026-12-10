@@ -94,6 +94,7 @@ class Room:
     unlocks: frozenset[str] = frozenset()
     markers: tuple[tuple[Marker, int, int], ...] = ()          # (marker, column, row)
     style: dict[str, str] = field(default_factory=dict)         # optional looks: bricks, grass, backdrop
+    persist: str = ""            # rooms sharing this name keep their foes, who follow Mei Lee between them
 
     def look(self, key: str) -> str:
         """A style setting, or its default."""
@@ -136,7 +137,8 @@ def parse_rooms(text: str) -> dict[str, Room]:
                                           settings.pop("theme", "outdoor"), current["rows"],
                                           {s: settings.pop(s) for s in SIDES if s in settings},
                                           settings.pop("unlocks", "").replace(",", " ").split(),
-                                          {k: settings.pop(k) for k in STYLE_KEYS if k in settings})
+                                          {k: settings.pop(k) for k in STYLE_KEYS if k in settings},
+                                          settings.pop("persist", ""))
         for k, v in rooms[current["key"]].style.items():
             if v not in STYLE_KEYS[k]:
                 raise LevelError(f"room {current['key']!r}: {k} must be one of {', '.join(STYLE_KEYS[k])}")
@@ -176,12 +178,12 @@ def parse_rooms(text: str) -> dict[str, Room]:
 
 
 def make_room(key: str, name: str, theme: str, rows, exits: dict[str, str], unlocks,
-              style: dict[str, str] | None = None) -> Room:
+              style: dict[str, str] | None = None, persist: str = "") -> Room:
     """A room from its parts; markers are found in the map rows."""
     lines = tuple("".join(row) for row in rows)
     markers = tuple((Marker(ch), c, r) for r, line in enumerate(lines) for c, ch in enumerate(line)
                     if ch in MARKER_CHARS)
-    return Room(key, name, theme, lines, dict(exits), frozenset(unlocks), markers, dict(style or {}))
+    return Room(key, name, theme, lines, dict(exits), frozenset(unlocks), markers, dict(style or {}), persist)
 
 
 def format_room(room: Room) -> str:
@@ -191,6 +193,8 @@ def format_room(room: Room) -> str:
     if room.unlocks:
         lines.append(f"unlocks = {' '.join(sorted(room.unlocks))}")
     lines += [f"{k} = {room.style[k]}" for k in STYLE_KEYS if k in room.style]
+    if room.persist:
+        lines.append(f"persist = {room.persist}")
     return "\n".join(lines + [f"|{row}|" for row in room.rows])
 
 
@@ -262,6 +266,12 @@ def _edge(room: Room, side: str) -> list[Tile]:
 
 def _blocks(tile: Tile) -> bool:
     return tile in FIXED
+
+
+def realm(rooms: dict[str, Room], key: str) -> frozenset[str]:
+    """The rooms that share ``key``'s ``persist`` name (just ``key`` when it has none)."""
+    name = rooms[key].persist
+    return frozenset(k for k, r in rooms.items() if r.persist == name) if name else frozenset({key})
 
 
 def validate(rooms: dict[str, Room]) -> list[str]:

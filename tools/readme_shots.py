@@ -128,7 +128,7 @@ def steps() -> None:
 
 
 def summit() -> None:
-    """The Dragon Warden's fire flies high; Mei Lee ducks under it as the war chariot circles."""
+    """The Dragon Warden's fire flies high; Mei Lee ducks under it."""
     g = game("summit", 15, 15, "enemies.warden_throw_every=0.8")
     for _ in range(600):
         run(g, Controls(down=True), 1)

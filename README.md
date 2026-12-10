@@ -2,7 +2,7 @@
 
 ![Mei Lee leaps at her foes: a Crow, a Golem and the Warden](docs/images/cast.png)
 
-*A martial-arts climb through the forty halls, caves and terraces of a
+*A martial-arts climb through the forty-two halls, caves and terraces of a
 mountain monastery.*
 
 ## The story

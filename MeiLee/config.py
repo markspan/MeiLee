@@ -167,6 +167,8 @@ class EnemyConfig:
     chariot_entry: float = param(3.0, "Time after reaching the summit before the chariot charges in.", "s")
     chariot_shoot_every: float = param(2.0, "Time between the chariot archer's bolts.", "s")
     bolt_speed: float = param(170.0, "Speed of a crossbow bolt (it flies at chest height: duck).", "px/s")
+    follow_delay: float = param(0.8, "In rooms that keep their foes (the summit), the least time an awake "
+                                     "foe takes to follow Mei Lee into the next room.", "s")
     disc_speed: float = param(120.0, "Speed of the Dragon Warden's fireballs.", "px/s")
 
 
