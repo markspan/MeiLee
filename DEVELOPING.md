@@ -56,9 +56,18 @@ game draws at 1280 x 800 and fits its window to the screen.
   choose their brickwork (`bricks`: ashlar, rubble, large blocks,
   herringbone) and grass (`grass`: tufts, flowers, reeds, clover); climbing
   nets (`%`) and vines (`~`) climb exactly like ladders (`H`). `backdrop`
-  adds a temple: `temple` far off on a peak, `great-temple` (the summit) a
-  large hall with lanterns and two pagodas close behind the room. In the
-  editor T cycles the theme and F6, F7, F8 the bricks, grass and backdrop.
+  sets what stands behind an open-air room: `mountains` (the default),
+  `temple` far off on a peak, or a scene close behind the room (a vista,
+  `vistas.py`): `great-temple` (the summit: a hall with lanterns and two
+  pagodas), `bamboo` (a grove in three depths with shafts of light),
+  `waterfall` (cliffs, a fall into a misty pool and a stream), `rice-terraces`
+  (a hill of flooded paddies and a farmhouse), `river` (a junk under sail,
+  a ferry, willows and a pagoda), `city-wall` (a wall over the hills and a
+  gate tower) and `lake-pavilion` (a moon bridge, a zigzag walk to a
+  pavilion, lotus). Waterfalls run and water glints (`backdrop.waterfall_speed`,
+  `backdrop.glints`). A new vista is a painter in `vistas.VISTAS` and its name
+  in `level.BACKDROPS`; a test paints every one in every open-air theme. In
+  the editor T cycles the theme and F6, F7, F8 the bricks, grass and backdrop.
 * **Figures** are rigged skeletons (`poses.py`) dressed in lit capsules,
   ellipses and polygons (`figures.py`) and rendered to pixel art
   (`raster.py`): rasterised above the final resolution, shaded, reduced to
@@ -146,8 +155,10 @@ MeiLee/
   figures.py    Mei Lee, the Crow, the Golem and the Warden: costumes and moves
   items.py      crates, barrels, books and treasures: the rules' side (no pygame)
   props.py      crates, barrels, lecterns, treasures and bursts, drawn at any detail
+  palette.py    each theme's colours, and helpers to mix and shade them
   scenery.py    backdrops, tiles, seals, flames and blades for every theme, at any detail
-  ambience.py   what moves in the backdrops: clouds, birds, smoke, snow, stars, motes
+  vistas.py     scenes standing close behind a room: temple, bamboo, waterfall, terraces, ...
+  ambience.py   what moves in the backdrops: clouds, birds, smoke, snow, stars, motes, water
   render.py     frames: playfield, status line, map, title and ending
   scroll.py     the title's hanging scroll and its drifting story
   script.py     the handwritten broad-pen script, every letter as pen strokes

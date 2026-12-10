@@ -68,6 +68,9 @@ class BackdropConfig:
     snow_speed: float = param(14.0, "Falling speed of snowflakes.", "px/s")
     shooting_star_every: float = param(12.0, "Time between shooting stars on clear nights; 0 for none.", "s")
     motes: int = param(36, "Glowing specks drifting in each cave or temple hall.", "motes")
+    waterfall_speed: float = param(60.0, "How fast streaks run down a waterfall backdrop.", "px/s")
+    glints: float = param(0.003, "Glints on a backdrop's lakes, rivers and paddies, per square unit of water.",
+                          "1/unit^2")
 
 
 @dataclass(frozen=True, slots=True)

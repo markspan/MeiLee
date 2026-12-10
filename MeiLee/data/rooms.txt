@@ -18,8 +18,9 @@
 ; unlocks it has no seals left). Themes: outdoor, dusk, snow, cave, ice,
 ; temple, night. Optional looks: bricks = ashlar, rubble, blocks or
 ; herringbone; grass = tufts, flowers, reeds or clover; backdrop = mountains,
-; temple (a distant temple on a far peak) or great-temple (a large temple
-; standing close behind the room). persist: rooms with the same name keep
+; temple (a distant temple on a far peak), or a scene standing close behind
+; the room: great-temple, bamboo, waterfall, rice-terraces, river, city-wall
+; or lake-pavilion (open-air themes only). persist: rooms with the same name keep
 ; their foes where Mei Lee left them, and awake foes follow her sideways from
 ; one such room to the next (the three rooms of the summit).
 
@@ -62,6 +63,7 @@ right = gate
 up = caves
 unlocks = B
 bricks = herringbone
+backdrop = bamboo
 |..................H.....................|
 |..................H.....................|
 |..................H.....................|
@@ -94,6 +96,7 @@ up = kitchen
 unlocks = C
 bricks = blocks
 grass = clover
+backdrop = waterfall
 |..................................H....#|
 |..................................H....#|
 |..................................H....#|
@@ -408,6 +411,7 @@ up = grotto
 unlocks = G
 bricks = blocks
 grass = clover
+backdrop = river
 |#.....H.................................|
 |#.....H.................................|
 |#.....H.................................|
@@ -439,6 +443,7 @@ right = grove
 unlocks = G
 bricks = rubble
 grass = reeds
+backdrop = rice-terraces
 |........................................|
 |........................................|
 |........................................|
@@ -469,6 +474,7 @@ left = falls
 right = quarry
 unlocks = I
 grass = flowers
+backdrop = waterfall
 |#.......................................|
 |#.......................................|
 |#.......................................|
@@ -716,6 +722,7 @@ right = garden
 up = watchtower
 unlocks = L
 grass = flowers
+backdrop = city-wall
 |#...................H...................|
 |#...................H...................|
 |#...................H...................|
@@ -748,6 +755,7 @@ up = pagoda
 down = spring
 unlocks = L
 bricks = herringbone
+backdrop = lake-pavilion
 |..........H............................#|
 |..........H............................#|
 |..........H............................#|
@@ -874,6 +882,7 @@ right = pagoda
 down = ruins
 unlocks = N
 bricks = herringbone
+backdrop = city-wall
 |#......................................#|
 |#..............#############...........#|
 |#......................................#|
@@ -1065,6 +1074,7 @@ down = dormitory
 unlocks = N
 bricks = rubble
 grass = reeds
+backdrop = rice-terraces
 |#...............................H......#|
 |#...............................H......#|
 |#...............................H......#|
@@ -1095,6 +1105,7 @@ left = terrace
 down = bathhouse
 unlocks = N
 grass = flowers
+backdrop = lake-pavilion
 |#......................................#|
 |#......................................#|
 |#......................................#|

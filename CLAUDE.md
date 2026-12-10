@@ -70,9 +70,13 @@ existing games (names, characters, art, music, levels, look).
   wraps the dancer and drags on the floor behind; it is costume only, not part of the hit box.
 * `%` nets and `~` vines parse to `Tile.LADDER` (`level.CLIMB_LOOKS` keeps
   the look); room settings `bricks`, `grass`, `backdrop` are `Room.style`
-  (`level.STYLE_KEYS`; the editor cycles them with F6, F7, F8). A new
-  backdrop is a value in `level.BACKDROPS` plus its painter in
-  `scenery._sky_layers` (see `_great_temple`, the summit's).
+  (`level.STYLE_KEYS`; the editor cycles them with F6, F7, F8). Close
+  backdrops (vistas: great-temple, bamboo, waterfall, rice-terraces, river,
+  city-wall, lake-pavilion) are painters in `vistas.VISTAS`, drawn on the
+  land layer of open-air themes with colours tinted by `vistas._tinted`; a
+  new one is a painter there plus its name in `level.BACKDROPS`. A
+  `vistas.Vista` names where water falls or lies, and `ambience` animates
+  it (`Cascade`, `Ripples`). Colours live in `palette.py`.
 * Golems are big (`world.SIZES`, drawn through `figures.Scaled` at
   `GOLEM_SCALE`), so their spawn points need six free rows (`level.validate`).
   They leap (`Mode.AIR`, landing shakes the ground and throws Mei Lee down

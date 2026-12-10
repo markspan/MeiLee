@@ -68,7 +68,8 @@ CLIMB_LOOKS = {"H": "ladder", NET: "net", VINE: "vine"}
 #: Optional per-room looks: brickwork and grass (the first of each is the default).
 BRICKS = ("ashlar", "rubble", "blocks", "herringbone")
 GRASSES = ("tufts", "flowers", "reeds", "clover")
-BACKDROPS = ("mountains", "temple", "great-temple")       # temple: far off on a peak; great-temple: close behind
+BACKDROPS = ("mountains", "temple", "great-temple",       # temple: far off on a peak; the rest stand close behind
+             "bamboo", "waterfall", "rice-terraces", "river", "city-wall", "lake-pavilion")
 STYLE_KEYS = {"bricks": BRICKS, "grass": GRASSES, "backdrop": BACKDROPS}
 _TILES = {**{t.value: t for t in Tile if t is not Tile.GATE}, **dict.fromkeys(GATE_GROUPS, Tile.GATE),
           **dict.fromkeys(MARKER_CHARS, Tile.AIR), NET: Tile.LADDER, VINE: Tile.LADDER}

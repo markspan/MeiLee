@@ -25,7 +25,7 @@ def frame_at(scene, t: float) -> np.ndarray:
     return pygame.surfarray.array3d(surface)
 
 
-@pytest.mark.parametrize("key", ["gate", "ferry", "caves", "icecave", "archive", "steps", "summit"])
+@pytest.mark.parametrize("key", ["gate", "ferry", "caves", "icecave", "archive", "steps", "summit", "falls", "garden"])
 def test_backdrops_move_behind_tiles_that_stay_put(key: str) -> None:
     scene = room_scene(ROOMS[key], 2, CFG)
     early, late = frame_at(scene, 1.0), frame_at(scene, 7.5)
@@ -65,3 +65,33 @@ def test_still_backdrops_when_animation_is_off() -> None:
     renderer._scene(a, scene, 0.0)
     renderer._scene(b, scene, 9.0)
     assert (pygame.surfarray.array3d(a) == pygame.surfarray.array3d(b)).all()
+
+
+# ------------------------------------------------------------ close backdrops (vistas)
+def test_every_backdrop_a_room_may_name_has_a_painter() -> None:
+    from MeiLee.level import BACKDROPS
+    from MeiLee.vistas import VISTAS
+
+    assert set(BACKDROPS) == {"mountains", "temple"} | set(VISTAS)
+
+
+@pytest.mark.parametrize("theme", [t for t, p in PALETTES.items() if p.kind == "sky"])
+def test_every_vista_paints_in_every_open_air_theme(theme: str) -> None:
+    from MeiLee.scenery import backdrop_layers
+    from MeiLee.vistas import VISTAS
+
+    plain = pygame.surfarray.array3d(backdrop_layers(theme, 320, 176, 7, 1).still())
+    for name in VISTAS:
+        layers = backdrop_layers(theme, 320, 176, 7, 1, backdrop=name)
+        assert (pygame.surfarray.array3d(layers.still()) != plain).mean() > 0.2, name   # a real scene in front
+        picture = layers.sky.get_rect()
+        for rect in (*layers.vista.falls, *layers.vista.water):
+            assert picture.contains(rect), (name, rect)
+
+
+def test_a_waterfall_falls_and_still_water_glints() -> None:
+    from MeiLee.ambience import Cascade, Ripples
+
+    scene = room_scene(ROOMS["falls"], 2, CFG)
+    assert any(isinstance(part, Cascade) for part in scene.before)
+    assert any(isinstance(part, Ripples) for part in scene.before)

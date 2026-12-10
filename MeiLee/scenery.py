@@ -20,60 +20,8 @@ import numpy as np
 import pygame
 
 from .level import CLIMB_LOOKS, COLUMNS, ROWS, SOLID, TILE, Room, Tile
-
-Colour = tuple[int, int, int]
-
-
-@dataclass(frozen=True, slots=True)
-class Palette:
-    kind: str                     # "sky", "cave" or "hall": what the backdrop shows
-    top: Colour                   # backdrop gradient, top and bottom
-    bottom: Colour
-    far: Colour                   # distant scenery
-    near: Colour                  # nearer scenery
-    stone: Colour
-    mortar: Colour
-    cap: Colour                   # what grows or settles on exposed tops
-    cap_kind: str                 # "grass", "snow", "moss", "frost" or "polish"
-    wood: Colour
-    ladder: Colour
-    ladder_kind: str              # "bamboo", "rope" or "wood"
-    light: Colour                 # sun, moon, crystals or window light
-    stars: bool = False
-    snowfall: bool = False
-
-
-PALETTES = {
-    "outdoor": Palette("sky", (92, 138, 206), (252, 210, 172), (138, 134, 178), (84, 98, 118), (148, 144, 152),
-                       (86, 82, 96), (98, 168, 76), "grass", (178, 122, 62), (120, 174, 72), "bamboo",
-                       (255, 244, 206)),
-    "dusk": Palette("sky", (46, 36, 88), (252, 152, 98), (152, 96, 132), (60, 44, 74), (140, 120, 126),
-                    (76, 60, 72), (94, 132, 66), "grass", (158, 102, 56), (106, 142, 64), "bamboo",
-                    (255, 196, 122)),
-    "snow": Palette("sky", (122, 152, 198), (234, 240, 248), (198, 212, 232), (118, 134, 166), (130, 134, 152),
-                    (76, 80, 98), (246, 250, 255), "snow", (136, 100, 68), (152, 120, 86), "wood",
-                    (255, 255, 242), snowfall=True),
-    "cave": Palette("cave", (20, 16, 20), (64, 52, 48), (40, 32, 32), (30, 24, 26), (118, 92, 72),
-                    (64, 48, 40), (74, 116, 54), "moss", (150, 104, 60), (202, 170, 118), "rope",
-                    (92, 226, 204)),
-    "ice": Palette("cave", (14, 28, 50), (66, 112, 146), (40, 72, 104), (26, 48, 74), (158, 196, 220),
-                   (90, 122, 154), (232, 246, 255), "frost", (134, 106, 78), (198, 214, 228), "rope",
-                   (166, 232, 255)),
-    "temple": Palette("hall", (70, 28, 26), (108, 50, 38), (46, 20, 18), (34, 14, 14), (98, 94, 110),
-                      (56, 52, 66), (150, 146, 162), "polish", (152, 54, 42), (176, 118, 64), "wood",
-                      (255, 206, 136)),
-    "night": Palette("sky", (6, 8, 30), (48, 48, 96), (42, 42, 80), (22, 24, 50), (108, 112, 140),
-                     (60, 62, 86), (222, 230, 246), "snow", (126, 94, 62), (132, 106, 78), "wood",
-                     (242, 238, 212), stars=True),
-}
-
-
-def mix(a: Colour, b: Colour, t: float) -> Colour:
-    return tuple(round(x + (y - x) * t) for x, y in zip(a, b, strict=True))  # type: ignore[return-value]
-
-
-def shade(c: Colour, f: float) -> Colour:
-    return tuple(max(0, min(255, round(v * f))) for v in c)  # type: ignore[return-value]
+from .palette import PALETTES, Colour, Palette, mix, shade
+from .vistas import VISTAS, Vista
 
 
 def _surface_from(rgb: np.ndarray) -> pygame.Surface:
@@ -133,6 +81,7 @@ class Layers:
     crater: tuple[float, float] | None = None                      # mouth of a smoking volcano
     windows: tuple[pygame.Rect, ...] = ()                          # lit paper windows of a hall
     crystals: tuple[tuple[float, float], ...] = ()                 # glowing crystals in a cave
+    vista: Vista | None = None                                     # a close backdrop's moving water
 
     def still(self) -> pygame.Surface:
         """The layers flattened into one picture, the clouds where they start."""
@@ -259,100 +208,8 @@ def _sky_layers(sky: pygame.Surface, p: Palette, rng: random.Random, d: int,
         _haze(land, int(top), h, p.bottom, 0.5 - 0.15 * k)
         if k == layers - 1 and p.cap_kind in ("grass", "snow"):
             _pines(land, ridge, shade(colour, 0.8), rng, d)
-    if backdrop == "great-temple":
-        _great_temple(land, p, d)
-    return Layers(sky, land, tuple(clouds), crater)
-
-
-TEMPLE_RED, TEMPLE_GOLD, TEMPLE_ROOF, TEMPLE_STONE = (150, 36, 30), (214, 168, 64), (38, 52, 58), (150, 140, 128)
-
-
-def _eaves(surface: pygame.Surface, cx: float, y: float, half: float, depth: float, colour, edge, d: int) -> None:
-    """A sweeping tiled roof: broad, sagging in the middle, its four corners turned up."""
-    curl = depth * 0.9
-    pts = [(cx - half - curl, y - curl * 0.9), (cx - half + depth * 0.6, y), (cx - half * 0.5, y + depth * 0.15),
-           (cx + half * 0.5, y + depth * 0.15), (cx + half - depth * 0.6, y), (cx + half + curl, y - curl * 0.9),
-           (cx + half * 0.62, y - depth * 1.35), (cx - half * 0.62, y - depth * 1.35)]
-    pygame.draw.polygon(surface, colour, pts)
-    for k in range(1, 9):                                        # rows of roof tiles
-        x = cx - half * 0.62 + k * half * 1.24 / 9
-        pygame.draw.line(surface, shade(colour, 0.75), (x, y - depth * 1.3), (x + (x - cx) * 0.15, y), max(1, d // 2))
-    pygame.draw.lines(surface, edge, False, pts[:6], max(1, d))  # gilded eave line
-    ridge_y = y - depth * 1.35
-    pygame.draw.line(surface, edge, (cx - half * 0.62, ridge_y), (cx + half * 0.62, ridge_y), max(2, d + d // 2))
-    for side in (-1, 1):                                         # ridge ornaments
-        x = cx + side * half * 0.62
-        pygame.draw.polygon(surface, edge, [(x, ridge_y), (x + side * depth * 0.5, ridge_y - depth * 0.9),
-                                            (x - side * depth * 0.2, ridge_y - depth * 0.3)])
-
-
-def _great_temple(land: pygame.Surface, p: Palette, d: int) -> None:
-    """A large temple close behind the room: terrace and stair, a double-eaved hall, two pagodas."""
-    w, h = land.get_size()
-    night = p.stars
-    dusk = mix(p.bottom, p.top, 0.4)
-    tint = 0.55 if night else 0.85                               # backdrop light: dimmer by night
-
-    def col(c):
-        return mix(shade(c, tint), dusk, 0.25)
-
-    red, gold, roof, stone = col(TEMPLE_RED), col(TEMPLE_GOLD), col(TEMPLE_ROOF), col(TEMPLE_STONE)
-    glow = (255, 196, 110) if night else mix(gold, (255, 240, 200), 0.3)
-    cx, ground = w * 0.5, h * 0.74
-    # terrace with a central stair
-    terrace_top = ground - h * 0.07
-    pygame.draw.rect(land, stone, (cx - w * 0.36, terrace_top, w * 0.72, ground - terrace_top + h * 0.3))
-    pygame.draw.line(land, shade(stone, 1.15), (cx - w * 0.36, terrace_top), (cx + w * 0.36, terrace_top), max(1, d))
-    for k in range(9):                                            # balustrade posts
-        x = cx - w * 0.34 + k * w * 0.085
-        pygame.draw.rect(land, shade(stone, 0.85), (x, terrace_top - 3 * d, 2 * d, 3 * d))
-    stair_w = w * 0.1
-    for k in range(8):
-        y = terrace_top + k * (ground - terrace_top) / 8
-        pygame.draw.line(land, shade(stone, 0.8 + 0.03 * k), (cx - stair_w / 2, y), (cx + stair_w / 2, y), max(1, d))
-    # the main hall: a row of red columns under a double-eaved roof
-    hall_half, hall_h = w * 0.22, h * 0.17
-    hall_top = terrace_top - hall_h
-    pygame.draw.rect(land, shade(red, 0.7), (cx - hall_half, hall_top, 2 * hall_half, hall_h))
-    for k in range(9):
-        x = cx - hall_half + (k + 0.5) * 2 * hall_half / 9
-        pygame.draw.rect(land, red, (x - 1.5 * d, hall_top, 3 * d, hall_h))
-        if k not in (0, 8):                                       # lattice doors and windows between columns
-            door = pygame.Rect(x + 2 * d, hall_top + hall_h * 0.25, 2 * hall_half / 9 - 4 * d, hall_h * 0.7)
-            pygame.draw.rect(land, glow if night and k % 2 else shade(red, 0.55), door)
-            for j in range(1, 4):
-                pygame.draw.line(land, shade(red, 0.4), (door.x, door.y + j * door.h / 4),
-                                 (door.right, door.y + j * door.h / 4), max(1, d // 2))
-    pygame.draw.rect(land, gold, (cx - hall_half, hall_top, 2 * hall_half, 2 * d))   # gilded lintel
-    _eaves(land, cx, hall_top, hall_half * 1.15, h * 0.05, roof, gold, d)
-    upper_y = hall_top - h * 0.075
-    pygame.draw.rect(land, shade(red, 0.8), (cx - hall_half * 0.62, upper_y, hall_half * 1.24, h * 0.03))
-    _eaves(land, cx, upper_y, hall_half * 0.8, h * 0.045, roof, gold, d)
-    # name board under the upper eaves
-    pygame.draw.rect(land, gold, (cx - 7 * d, upper_y + d, 14 * d, 5 * d))
-    pygame.draw.rect(land, shade(red, 0.6), (cx - 6 * d, upper_y + 2 * d, 12 * d, 3 * d))
-    # red lanterns hanging from the lower eaves
-    for side in (-1, 1):
-        for k in (0.35, 0.75):
-            x = cx + side * hall_half * k
-            pygame.draw.line(land, gold, (x, hall_top + d), (x, hall_top + 4 * d), max(1, d // 2))
-            lantern = (230, 70, 50) if night else col((210, 50, 40))
-            pygame.draw.ellipse(land, lantern, (x - 2 * d, hall_top + 4 * d, 4 * d, 5 * d))
-            pygame.draw.line(land, gold, (x - 2 * d, hall_top + 6 * d), (x + 2 * d, hall_top + 6 * d), max(1, d // 2))
-    # a pagoda on each side
-    for side in (-1, 1):
-        px, y, half = cx + side * w * 0.33, terrace_top, w * 0.05
-        for storey in range(5):
-            height = h * (0.07 - 0.008 * storey)
-            pygame.draw.rect(land, shade(red, 0.75), (px - half * 0.55, y - height, half * 1.1, height))
-            if night and storey % 2 == 0:
-                pygame.draw.rect(land, glow, (px - d, y - height * 0.7, 2 * d, height * 0.4))
-            y -= height
-            _eaves(land, px, y, half, h * 0.022, roof, gold, d)
-            half *= 0.85
-        pygame.draw.line(land, gold, (px, y - h * 0.03), (px, y - h * 0.09), max(1, d))
-        for k in range(3):
-            pygame.draw.circle(land, gold, (px, y - h * (0.045 + 0.016 * k)), max(1, round(1.3 * d - 0.3 * d * k)))
+    vista = VISTAS[backdrop](land, p, rng, d) if backdrop in VISTAS else None
+    return Layers(sky, land, tuple(clouds), crater, vista=vista)
 
 
 def _temple(land: pygame.Surface, ridge: list[tuple[float, float]], colour, lit, p: Palette, d: int) -> float:

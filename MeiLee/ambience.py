@@ -1,4 +1,4 @@
-"""Life in the backdrops: drifting clouds, birds, volcano smoke, falling snow, stars and motes.
+"""Life in the backdrops: drifting clouds, birds, volcano smoke, falling snow, stars, motes and water.
 
 A room's picture is kept as a :class:`Scene` of layers: the sky, the land in
 front of it (mountains and haze, open-air themes only) and the tiles. What
@@ -347,6 +347,52 @@ class Glimmer:
             surface.blit(self.sprites[(rect.w, rect.h)][k], rect.topleft, special_flags=pygame.BLEND_RGB_ADD)
 
 
+class Cascade:
+    """Falling water: bright streaks sliding down a waterfall, faster towards the foot."""
+
+    def __init__(self, rects: tuple[pygame.Rect, ...], d: int, colour: Colour, speed: float, seed: int):
+        rng = random.Random(seed)
+        self.d, self.speed = d, speed
+        self.streaks = [(rect, rng.uniform(rect.left + d, rect.right - d), rng.uniform(0, 1),
+                         rng.uniform(4, 12) * d, rng.uniform(0.8, 1.3))
+                        for rect in rects for _ in range(max(1, rect.w // (2 * d)))]
+        self.colour = colour
+
+    def draw(self, surface: pygame.Surface, t: float) -> None:
+        width = max(1, self.d // 2)
+        for rect, x, phase, length, rate in self.streaks:
+            u = (phase + t * rate * self.speed / rect.h) % 1.0
+            y = rect.top + rect.h * u * u ** 0.25                      # gathering speed as it falls
+            pygame.draw.line(surface, self.colour, (x, y), (x, min(rect.bottom, y + length)), width)
+
+
+class Ripples:
+    """Glints on still water: short bright dashes that brighten and fade, and drift a little."""
+
+    LEVELS = 6
+
+    def __init__(self, rects: tuple[pygame.Rect, ...], d: int, colour: Colour, seed: int, density: float):
+        rng = random.Random(seed)
+        self.glints = [(rng.uniform(rect.left, rect.right), rng.uniform(rect.top, rect.bottom),
+                        rng.uniform(0, TAU), rng.uniform(0.6, 1.4))
+                       for rect in rects for _ in range(max(1, round(rect.w * rect.h * density / (d * d))))]
+        self.sprites = []
+        for k in range(self.LEVELS):
+            dash = pygame.Surface((max(2, 6 * d), max(1, d // 2 + 1)))
+            dash.fill(_scaled(colour, (k + 1) / self.LEVELS))
+            self.sprites.append(dash)
+        self.d = d
+
+    def draw(self, surface: pygame.Surface, t: float) -> None:
+        for x, y, phase, rate in self.glints:
+            level = math.sin(rate * t + phase)
+            if level <= 0.2:
+                continue
+            k = min(self.LEVELS - 1, int((level - 0.2) / 0.8 * self.LEVELS))
+            drift = math.sin(0.3 * t + phase) * 2 * self.d
+            surface.blit(self.sprites[k], (x + drift, y), special_flags=pygame.BLEND_RGB_ADD)
+
+
 # ----------------------------------------------------------------- the scene
 @dataclass
 class Scene:
@@ -393,6 +439,12 @@ def backdrop_scene(theme: str, size: tuple[int, int], seed: int, d: int, cfg: Ba
     if p.stars:
         scene.behind.append(Twinkles(size, d, p, seed))
         scene.behind.append(ShootingStars(size, d, p, seed, cfg.shooting_star_every))
+    if layers.vista is not None:
+        if layers.vista.falls:
+            scene.before.append(Cascade(layers.vista.falls, d, mix(p.light, (255, 255, 255), 0.6),
+                                        cfg.waterfall_speed * d, seed))
+        if layers.vista.water:
+            scene.before.append(Ripples(layers.vista.water, d, _scaled(p.light, 0.3), seed, cfg.glints))
     if p.kind == "sky":
         silhouette = mix(p.near, (0, 0, 0), 0.75 if p.stars else 0.5)
         scene.before.append(Birds(size, d, cfg, silhouette, seed, bats=p.stars))
