@@ -236,20 +236,25 @@ def title_lettering(surface: pygame.Surface, text: str, y: int, fill: float = 0.
 
 def cast() -> None:
     """Mei Lee and her foes at dusk under the game's title."""
-    surface, ground = stage("dusk", 1800, 860, seed=7)
+    surface, ground = stage("dusk", 2160, 860, seed=7)          # wide enough for the Warden's whole tail
     title_lettering(surface, "The Adventures of Mei Lee", 3 * ART)
     place(surface, "mei", "kick", 1, 260, ground, lift=7)
     place(surface, "crow", "windup", 0, 560, ground, facing=-1)
     place(surface, "archer", "shoot", 0, 820, ground, facing=-1)
     place(surface, "golem", "windup", 0, 1130, ground, facing=-1)
-    place(surface, "warden", "throw", 1, 1620, ground, facing=-1)
-    dragon_fire(surface, 1380, ground - 38 * ART)
+    place(surface, "warden", "throw", 1, 1500, ground, facing=-1)
+    dragon_fire(surface, 1260, ground - 38 * ART)
     save("cast", surface)
 
 
-def portrait(name: str, theme: str, seed: int, style: str, move: str, frame: int, facing: int = 1) -> None:
-    """One figure, large and centred, on a backdrop of its own."""
-    surface, ground = stage(theme, 540, 700, seed)
+PORTRAIT = (540, 700)          # a portrait's size in pixels; a wide one is twice as wide
+
+
+def portrait(name: str, theme: str, seed: int, style: str, move: str, frame: int, facing: int = 1,
+             wide: bool = False) -> None:
+    """One figure, large and centred, on a backdrop of its own (``wide``: twice as wide, for the Warden)."""
+    width, height = PORTRAIT
+    surface, ground = stage(theme, 2 * width if wide else width, height, seed)
     place(surface, style, move, frame, surface.get_width() / 2, ground, facing, centre=True)
     save(name, surface)
 
@@ -258,9 +263,9 @@ def portraits() -> None:
     portrait("portrait_mei", "outdoor", 3, "mei", "stand", 0)
     portrait("portrait_crow", "dusk", 11, "crow", "windup", 0, -1)
     portrait("portrait_golem", "cave", 8, "golem", "windup", 0, -1)
-    portrait("portrait_warden", "night", 2, "warden", "throw", 1, -1)
     portrait("portrait_archer", "dusk", 5, "archer", "shoot", 0, -1)
     portrait("portrait_chariot", "outdoor", 9, "chariot", "run", 2, -1)
+    portrait("portrait_warden", "night", 2, "warden", "throw", 1, -1, wide=True)
 
 
 def editor() -> None:

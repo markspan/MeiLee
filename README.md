@@ -98,22 +98,20 @@ And at the top, under the moon, the Warden.
   <tr>
     <td align="center" width="33%"><img src="docs/images/portrait_crow.png" width="240" alt="A Crow winding up its staff"></td>
     <td align="center" width="33%"><img src="docs/images/portrait_golem.png" width="240" alt="A Golem in the caves"></td>
-    <td align="center" width="33%"><img src="docs/images/portrait_warden.png" width="240" alt="The Dragon Warden"></td>
+    <td align="center" width="33%"><img src="docs/images/portrait_archer.png" width="240" alt="A terracotta archer with a crossbow"></td>
   </tr>
   <tr>
     <td valign="top"><b>Crows</b> are quick, masked fighters, thieves and hired hands from the high passes. They carry long staves, follow Mei Lee up and down ladders and swing high: duck under the swing.</td>
     <td valign="top"><b>Golems</b> are the monastery's stone guardians, half as tall again as Mei Lee. They stand as grey statues until she walks past, then shake off the stone. They punch low, so ducking will not save her. They leap up to her floor or drop down to it, and the ground shakes where they land. They heave barrels to roll at her too.</td>
-    <td valign="top"><b>The Dragon Warden</b> waits on the summit, a festival lion-dragon come to life. He breathes fire, high and low in turn: duck the high flames, jump the low ones, then close in. His scales take a lot of punishment.</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/images/portrait_archer.png" width="240" alt="A terracotta archer with a crossbow"></td>
-    <td align="center"><img src="docs/images/portrait_chariot.png" width="240" alt="The terracotta war chariot"></td>
-    <td></td>
-  </tr>
-  <tr>
     <td valign="top"><b>Terracotta archers</b> are soldiers of baked clay, still flecked with their old red and green paint. They keep their distance and shoot crossbow bolts at chest height: duck, then rush them before they reload.</td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/portrait_chariot.png" width="240" alt="The terracotta war chariot"></td>
+    <td align="center" colspan="2"><img src="docs/images/portrait_warden.png" width="500" alt="The Dragon Warden"></td>
+  </tr>
+  <tr>
     <td valign="top"><b>The war chariot</b> thunders across the summit, a clay horse at full gallop and an archer aboard. It runs down anyone on the floor: jump it or climb away, and strike when it passes.</td>
-    <td></td>
+    <td valign="top" colspan="2"><b>The Dragon Warden</b> waits on the summit, a festival lion-dragon come to life. He breathes fire, high and low in turn: duck the high flames, jump the low ones, then close in. His scales take a lot of punishment.</td>
   </tr>
 </table>
 
