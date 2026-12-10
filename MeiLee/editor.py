@@ -19,6 +19,7 @@ Keys
     Ctrl + arrow                      go to the room that way
     Ctrl + Shift + arrow              make a new room that way (or link the one already there)
     F2 name, T theme, U unlocks, F4 grid, F5 full check, F9 play-test, F1 help
+    F6 bricks, F7 grass, F8 backdrop (each press picks the next look)
     Ctrl+Z / Ctrl+Y undo / redo, Ctrl+S save, Esc leave
 
 Painting a room's edge where it leads to another room keeps the other room's
@@ -49,6 +50,7 @@ from .level import (
     SIDES,
     SOLID,
     STEP,
+    STYLE_KEYS,
     THEMES,
     TILE,
     Room,
@@ -83,6 +85,9 @@ PANEL_W, TOP_BAR, BOTTOM_BAR = 300, 40, 100
 SWATCH = 46
 HISTORY = 200
 ARROWS = {pygame.K_LEFT: "left", pygame.K_RIGHT: "right", pygame.K_UP: "up", pygame.K_DOWN: "down"}
+
+
+LOOK_KEYS = {pygame.K_F6: "bricks", pygame.K_F7: "grass", pygame.K_F8: "backdrop"}
 
 
 @dataclass
@@ -361,6 +366,19 @@ class Editor:
         self.changed(self.key)
         self.say(f"THEME {self.draft.theme}", DIM)
 
+    def next_look(self, key: str) -> None:
+        """Cycle a room's look (bricks, grass or backdrop); the first choice is the default and is not stored."""
+        self.remember()
+        choices = STYLE_KEYS[key]
+        current = self.draft.style.get(key, choices[0])
+        chosen = choices[(choices.index(current) + 1) % len(choices)]
+        if chosen == choices[0]:
+            self.draft.style.pop(key, None)
+        else:
+            self.draft.style[key] = chosen
+        self.changed(self.key)
+        self.say(f"{key.upper()} {chosen.upper()}", DIM)
+
     def revalidate(self) -> None:
         self.problems = validate(self.rooms())
         self._validated_at = self.time
@@ -459,6 +477,8 @@ class Editor:
             self.prompt = ("name", "ROOM NAME", self.draft.name)
         elif event.key == pygame.K_F4:
             self.grid = not self.grid
+        elif event.key in LOOK_KEYS:
+            self.next_look(LOOK_KEYS[event.key])
         elif event.key == pygame.K_F5:
             self.full_check()
         elif event.key == pygame.K_F9:
@@ -673,7 +693,8 @@ class Editor:
     def _draw_top_bar(self, screen: pygame.Surface, draft: Draft) -> None:
         mark = " *" if self.dirty else ""
         self.text.draw(screen, f"{draft.name.upper()}{mark}", 12, 6, HUD_LINE, 3)
-        info = f"[{draft.key}]  THEME {draft.theme.upper()}  UNLOCKS {' '.join(sorted(draft.unlocks)) or '-'}"
+        looks = "  ".join(f"{k.upper()} {draft.style.get(k, v[0]).upper()}" for k, v in STYLE_KEYS.items())
+        info = f"[{draft.key}]  THEME {draft.theme.upper()}  {looks}  UNLOCKS {' '.join(sorted(draft.unlocks)) or '-'}"
         self.text.draw(screen, info, 12 + self.text.width(draft.name + mark, 3) + 24, 13, DIM, 2)
 
     def _swatch_rects(self) -> list[tuple[str, pygame.Rect]]:
@@ -792,6 +813,7 @@ class Editor:
                  "CTRL + ARROW: GO TO THE NEXT ROOM THAT WAY",
                  "CTRL + SHIFT + ARROW: MAKE OR LINK A ROOM THAT WAY",
                  "F2: NAME   T: THEME   U: UNLOCKS   F4: GRID",
+                 "F6: BRICKS   F7: GRASS   F8: BACKDROP",
                  "F5: CAN THE GAME BE FINISHED?   F9: PLAY FROM THE MOUSE",
                  "CTRL+Z / CTRL+Y: UNDO / REDO   CTRL+S: SAVE   ESC: LEAVE",
                  "", "EDGES TO LINKED ROOMS ARE KEPT IN STEP AUTOMATICALLY"]

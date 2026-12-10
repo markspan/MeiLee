@@ -55,8 +55,10 @@ game draws at 1280 x 800 and fits its window to the screen.
   frost on exposed tops, and bamboo, rope or lacquered ladders. Rooms can
   choose their brickwork (`bricks`: ashlar, rubble, large blocks,
   herringbone) and grass (`grass`: tufts, flowers, reeds, clover); climbing
-  nets (`%`) and vines (`~`) climb exactly like ladders (`H`). The summit's
-  `backdrop = temple` paints a distant pagoda on the far peaks.
+  nets (`%`) and vines (`~`) climb exactly like ladders (`H`). `backdrop`
+  adds a temple: `temple` far off on a peak, `great-temple` (the summit) a
+  large hall with lanterns and two pagodas close behind the room. In the
+  editor T cycles the theme and F6, F7, F8 the bricks, grass and backdrop.
 * **Figures** are rigged skeletons (`poses.py`) dressed in lit capsules,
   ellipses and polygons (`figures.py`) and rendered to pixel art
   (`raster.py`): rasterised above the final resolution, shaded, reduced to

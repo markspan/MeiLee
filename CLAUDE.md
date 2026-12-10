@@ -68,7 +68,10 @@ existing games (names, characters, art, music, levels, look).
   The Warden is drawn as the Dragon Warden and breathes fireballs (`Disc`
   with `kind="fire"`).
 * `%` nets and `~` vines parse to `Tile.LADDER` (`level.CLIMB_LOOKS` keeps
-  the look); room settings `bricks`, `grass`, `backdrop` are `Room.style`.
+  the look); room settings `bricks`, `grass`, `backdrop` are `Room.style`
+  (`level.STYLE_KEYS`; the editor cycles them with F6, F7, F8). A new
+  backdrop is a value in `level.BACKDROPS` plus its painter in
+  `scenery._sky_layers` (see `_great_temple`, the summit's).
 * Golems are big (`world.SIZES`, drawn through `figures.Scaled` at
   `GOLEM_SCALE`), so their spawn points need six free rows (`level.validate`).
   They leap (`Mode.AIR`, landing shakes the ground and throws Mei Lee down

@@ -17,8 +17,9 @@
 ; groups this room's seals help open (a group opens once every room that
 ; unlocks it has no seals left). Themes: outdoor, dusk, snow, cave, ice,
 ; temple, night. Optional looks: bricks = ashlar, rubble, blocks or
-; herringbone; grass = tufts, flowers, reeds or clover; backdrop = mountains
-; or temple (a distant temple behind the mountains).
+; herringbone; grass = tufts, flowers, reeds or clover; backdrop = mountains,
+; temple (a distant temple on a far peak) or great-temple (a large temple
+; standing close behind the room).
 
 [gate]
 name = Mountain Gate
@@ -310,7 +311,7 @@ name = The Summit
 theme = night
 down = steps
 bricks = herringbone
-backdrop = temple
+backdrop = great-temple
 |#......................................#|
 |#......................................#|
 |#......................................#|

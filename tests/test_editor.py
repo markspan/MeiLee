@@ -96,3 +96,25 @@ def test_closing_asks_to_save_only_with_changes(editor: Editor) -> None:
     editor.paint(5, 10, "#")
     editor.handle(pygame.event.Event(pygame.QUIT))
     assert editor.running and editor.leaving
+
+
+def test_f6_to_f8_cycle_a_rooms_looks_and_the_file_keeps_them(editor: Editor) -> None:
+    import pygame
+
+    from MeiLee.editor import LOOK_KEYS
+    from MeiLee.level import STYLE_KEYS, load_rooms
+    ed = editor
+    for key, look in LOOK_KEYS.items():
+        choices = STYLE_KEYS[look]
+        start = choices.index(ed.draft.style.get(look, choices[0]))
+        seen = []
+        for _ in range(len(choices)):
+            ed.next_look(look)
+            seen.append(ed.draft.style.get(look, choices[0]))
+        assert seen == [choices[(start + k + 1) % len(choices)] for k in range(len(choices))]   # round and back
+        ed.draft.style.pop(look, None)
+        assert key in (pygame.K_F6, pygame.K_F7, pygame.K_F8)
+    ed.next_look("backdrop")
+    ed.next_look("backdrop")
+    ed.save()
+    assert load_rooms(ed.path)["gate"].look("backdrop") == "great-temple"
