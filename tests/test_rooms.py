@@ -61,13 +61,13 @@ def test_the_mountain_gate_can_be_cleared_by_hand() -> None:
 
 
 def test_the_spike_pits_can_be_jumped() -> None:
-    for room, spikes_from in (("grove", 15), ("falls", 10)):
-        g = start(room)
+    for key, spikes_from in (("grove", 15), ("falls", 10)):
+        g = start(key)
         b, lives = g.state.player.body, g.state.lives
         walk_to(g, spikes_from * TILE - 12)
         run(g, Controls(right=True), 0.06)
         leap(g, 1, 0.7)
-        assert g.state.lives == lives, room
+        assert g.state.lives == lives, key
         assert b.left > (spikes_from + 3) * TILE, room
 
 
