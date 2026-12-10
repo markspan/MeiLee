@@ -6,7 +6,11 @@ hurts), hop up to two tiles or across a gap of up to four, climb ladders and
 use exits. Crates and barrels count as cleared away, since Mei Lee can
 always smash or roll them. Starting with every gate shut, it collects the seals it can reach,
 opens the gate groups whose rooms are cleared, and repeats. The game can be
-finished when every seal is reachable and Mei Lee can reach the Warden::
+finished when every seal is reachable and Mei Lee can reach the Warden.
+
+It also plays a jump over every spike pit up to :data:`JUMPABLE` tiles wide,
+from each side with room to run up, with the game's own rules: a ceiling too
+low to jump under makes a pit that cannot be crossed (:func:`unjumpable`)::
 
     python -m MeiLee.levelcheck
 """
@@ -16,15 +20,21 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from .level import COLUMNS, PROPS, ROWS, SOLID, Marker, Room, Tile, load_rooms, start_room
+from .config import load_config
+from .level import COLUMNS, FLOOR, PROPS, ROWS, SOLID, TILE, Marker, Room, Tile, load_rooms, start_room
 from .physics import supports
-from .world import RoomView
+from .world import Controls, Game, Mode, RoomView
 
 BODY_ROWS = 4            # tiles a standing body occupies above its feet
 MAX_DROP = 11            # rows; a longer fall hurts
 HOP_UP = 2               # rows
 HOP_ACROSS = 4           # columns
 ARC_ROWS = 6             # head room a jump needs above the lower floor
+JUMPABLE = 4             # spike pits up to this many tiles wide must be jumpable from both sides
+RUN_UP = 3               # tiles from the pit where a test jump starts its run
+TAKE_OFF = (0, 2, 4, 6, 8, 10, 12)       # pixels before the pit's edge to try jumping from
+CALM = ("enemies.crow_entry=999", "enemies.golem_wake_range=-1", "enemies.archer_entry=999",
+        "enemies.chariot_entry=999", "enemies.warden_throw_every=999")
 
 Node = tuple[str, int, int]          # room, column, floor row (feet on top of that row)
 
@@ -190,15 +200,88 @@ def _explore(rooms: dict[str, Room], open_groups: set[str]) -> tuple[set[Node], 
     return seen, reached, warden
 
 
+def spike_pits(room: Room) -> list[tuple[int, int, int]]:
+    """Runs of spikes: row, first and last column."""
+    pits = []
+    for row in range(ROWS):
+        col = 0
+        while col < COLUMNS:
+            if room.tile(col, row) is Tile.SPIKES:
+                first = col
+                while col + 1 < COLUMNS and room.tile(col + 1, row) is Tile.SPIKES:
+                    col += 1
+                pits.append((row, first, col))
+            col += 1
+    return pits
+
+
+def _jump(rooms: dict[str, Room], key: str, row: int, first: int, last: int, direction: int,
+          take_off: int) -> bool:
+    """Run up to the pit and jump it; True when Mei Lee lands safely on the far side."""
+    start = first - RUN_UP if direction > 0 else last + RUN_UP
+    g = Game(load_config(overrides=list(CALM)), rooms, start=(key, start, row))
+    s, b = g.state, g.state.player.body
+    lives = s.lives
+    edge = first * TILE - take_off if direction > 0 else (last + 1) * TILE + take_off
+    run = Controls(left=direction < 0, right=direction > 0)
+
+    def tick(controls: Controls) -> bool:
+        g.update(controls, 1 / 50)
+        s.reading = None                                  # no stopping to read on the way
+        return s.lives == lives and s.room == key
+
+    for _ in range(150):
+        if (b.right >= edge) if direction > 0 else (b.left <= edge):
+            break
+        if not tick(run):
+            return False
+    if not tick(Controls(left=direction < 0, right=direction > 0, up=True)):
+        return False
+    for _ in range(100):
+        if not tick(run):
+            return False
+        if b.grounded and s.player.mode in (Mode.STAND, Mode.RUN):
+            break
+    for _ in range(15):                                   # and walk on a little
+        if not tick(run):
+            return False
+    return b.left >= (last + 1) * TILE if direction > 0 else b.right <= first * TILE
+
+
+def _run_up(room: Room, col: int, row: int) -> bool:
+    """Whether Mei Lee can stand at this place to start a run at a pit."""
+    return (0 < col < COLUMNS - 1 and row + 1 < ROWS and room.tile(col, row) not in SOLID
+            and room.tile(col, row + 1) in FLOOR)
+
+
+def unjumpable(rooms: dict[str, Room]) -> list[str]:
+    """Spike pits up to :data:`JUMPABLE` tiles wide that Mei Lee cannot jump from a side she can run up on."""
+    problems = []
+    for key, room in rooms.items():
+        for row, first, last in spike_pits(room):
+            if last - first + 1 > JUMPABLE:
+                continue                                  # wider pits are bridged, not jumped
+            for direction, side in ((1, "left"), (-1, "right")):
+                if not _run_up(room, first - RUN_UP if direction > 0 else last + RUN_UP, row):
+                    continue                              # no run-up on this side
+                if not any(_jump(rooms, key, row, first, last, direction, t) for t in TAKE_OFF):
+                    problems.append(f"{key}: spikes at {first}-{last} on row {row} cannot be jumped "
+                                    f"from the {side}")
+    return problems
+
+
 def main() -> int:
-    report = check(load_rooms())
+    rooms = load_rooms()
+    report = check(rooms)
     print("gates opened in order:", " ".join(report.opened) or "none")
     for key, missed in report.seals_missed.items():
         if missed:
             print(f"{key}: unreachable seals at {sorted(missed)}")
     print("Warden reachable:", report.warden_reached)
+    pits = unjumpable(rooms)
+    print("\n".join(pits) if pits else "every spike pit can be jumped")
     print("finishable" if report.finishable else "NOT finishable")
-    return 0 if report.finishable else 1
+    return 0 if report.finishable and not pits else 1
 
 
 if __name__ == "__main__":

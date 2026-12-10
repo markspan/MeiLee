@@ -116,6 +116,12 @@ repeats until every seal is gathered and the Warden is in reach. The tests
 run the same check, plus `level.validate` (exits that line up, rooms that
 fit the grid, gates that can open, figures with room to stand).
 
+The level check also plays a jump over every spike pit up to four tiles
+wide, from each side with room to run up, with the game's own rules, and
+lists the pits that cannot be crossed: a ceiling too low to jump under, or a
+net beside the pit that Mei Lee grabs instead of jumping. The editor's F5
+runs both checks.
+
 ## Code
 
 ```

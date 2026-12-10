@@ -23,7 +23,9 @@ existing games (names, characters, art, music, levels, look).
   `level.py`, `animation.py`), so they are tested headless.
 * No em-dashes in prose or messages.
 * `ruff check .` and `pytest` before committing. After editing rooms,
-  `python -m MeiLee.levelcheck` must still say "finishable".
+  `python -m MeiLee.levelcheck` must still say "finishable" and "every
+  spike pit can be jumped" (it plays a real jump over each pit up to four
+  tiles wide, from both sides: low ceilings and nets beside a pit fail it).
 * `README.md` is for players: Mei Lee's story, screenshots, how to play.
   No history or programming details there; those go in `DEVELOPING.md`.
   The screenshots in `docs/images` come from `python tools/readme_shots.py`;

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from helpers import STEP, run
+from helpers import STEP, room, rooms, run
 
 from MeiLee.config import load_config
 from MeiLee.level import TILE, load_rooms
+from MeiLee.levelcheck import unjumpable
 from MeiLee.physics import ladder_x
 from MeiLee.world import Controls, Game, Mode
 
@@ -107,3 +108,15 @@ def test_random_play_keeps_everyone_inside_the_rooms() -> None:
                 assert 0 <= e.body.x <= FIELD_W and 0 < e.body.y <= FIELD_H, (key, i, e)
                 if e.mode in (Mode.STAND, Mode.RUN):
                     assert fits(e.body, g.enemy_view), (key, i, e)
+
+
+def test_every_spike_pit_can_be_jumped() -> None:
+    assert unjumpable(load_rooms()) == []
+
+
+def test_a_ceiling_too_low_to_jump_under_is_reported() -> None:
+    low = ["P.......................................", "########################################",
+           *(["." * 40] * 4), "..........^^...........", "#" * 40]
+    high = ["P"] + ["." * 40] * 6 + ["..........^^...........", "#" * 40]
+    assert len(unjumpable(rooms(room("a", low)))) == 2
+    assert unjumpable(rooms(room("a", high))) == []

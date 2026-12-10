@@ -61,7 +61,7 @@ from .level import (
     tile_of,
     validate,
 )
-from .levelcheck import check
+from .levelcheck import check, unjumpable
 from .props import PropArt
 from .render import DIM, HUD_BG, HUD_LINE, JADE, RED, TEXT, Renderer
 from .scenery import PALETTES, BladeArt, TileArt, draw_seal, mix, render_static, shade
@@ -372,7 +372,11 @@ class Editor:
             self.say(f"{len(self.problems)} PROBLEMS - FIX THEM FIRST", RED)
             return
         report = check(rooms)
-        if report.finishable:
+        pits = unjumpable(rooms)
+        if report.finishable and pits:
+            self.problems = pits
+            self.say(f"FINISHABLE, BUT {len(pits)} SPIKE PITS CANNOT BE JUMPED", RED)
+        elif report.finishable:
             self.say(f"FINISHABLE: GATES OPEN {' '.join(report.opened)}", JADE)
         else:
             missed = {k: v for k, v in report.seals_missed.items() if v}
