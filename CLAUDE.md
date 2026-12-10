@@ -15,7 +15,9 @@ existing games (names, characters, art, music, levels, look).
   `MeiLee/data/chronicle.txt` (one per book), figures in `figures.py`,
   crates, barrels, lecterns and treasures in `props.py`,
   scenery in `scenery.py`, the scroll script's letters in `script.py`,
-  sounds in `audio.py`. No downloaded fonts, images or sounds.
+  sounds in `audio.py`, music in `music.py` (composed by code from seeded
+  motifs; new tunes come from changing a style, never from existing music).
+  No downloaded fonts, images or sounds.
 * The package is `MeiLee` (as the owner asked, not PEP 8 lowercase); the
   game is "The Adventures of Mei Lee", the hero "Mei Lee" in prose.
 * Every tunable value goes in `config.py` with doc and unit.
@@ -88,4 +90,4 @@ existing games (names, characters, art, music, levels, look).
 ## Ideas for next steps
 
 Ask before starting any of these: joystick support, a high-score table saved
-to disk, music during play, saving progress through the 40 rooms.
+to disk, saving progress through the 40 rooms.

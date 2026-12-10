@@ -215,11 +215,14 @@ class ScoreConfig:
 
 @dataclass(frozen=True, slots=True)
 class AudioConfig:
-    """Sound effects and jingles."""
+    """Sound effects, jingles and music."""
 
     enabled: bool = param(True, "Play sound.")
     volume: float = param(0.4, "Master volume.", "0-1")
     sample_rate: int = param(22050, "Mixer sample rate.", "Hz")
+    music: bool = param(True, "Play music during the game (N switches it on and off).")
+    music_volume: float = param(0.3, "Music volume, under the sound effects.", "0-1")
+    music_fade: float = param(1.2, "Crossfade between rooms' music.", "s")
 
 
 @dataclass(frozen=True, slots=True)
@@ -234,6 +237,7 @@ class ControlsConfig:
     pause: tuple[str, ...] = param(("p",), "Pause (shows the map).")
     map: tuple[str, ...] = param(("m", "tab"), "Hold to see the map of the monastery.")
     quit: tuple[str, ...] = param(("escape",), "Back to the title / quit.")
+    music: tuple[str, ...] = param(("n",), "Music on and off.")
 
 
 @dataclass(frozen=True, slots=True)

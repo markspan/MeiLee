@@ -10,7 +10,8 @@ import pygame
 
 from .audio import Audio
 from .config import Config
-from .level import Room
+from .level import Marker, Room
+from .music import track_for
 from .render import SCREEN_H, SCREEN_W, Renderer
 from .world import Controls, Game, Phase
 
@@ -27,11 +28,12 @@ class KeyMap:
     pause: frozenset[int]
     quit: frozenset[int]
     map: frozenset[int]
+    music: frozenset[int]
 
     @classmethod
     def from_config(cls, cfg: Config) -> KeyMap:
         c = cfg.controls
-        actions = ("left", "right", "up", "down", "fire", "pause", "quit", "map")
+        actions = ("left", "right", "up", "down", "fire", "pause", "quit", "map", "music")
         return cls(*(frozenset(pygame.key.key_code(n) for n in getattr(c, a)) for a in actions))
 
     def controls(self, pressed: pygame.key.ScancodeWrapper) -> Controls:
@@ -68,7 +70,7 @@ class App:
         self.keys = KeyMap.from_config(cfg)
         self.renderer = Renderer(d, sc.playfield_top, cfg.backdrop)
         a = cfg.audio
-        self.audio = Audio(a.enabled, a.volume, a.sample_rate)
+        self.audio = Audio(a.enabled, a.volume, a.sample_rate, a.music, a.music_volume, a.music_fade)
         self.screenshots = screenshots
         self.clock = pygame.time.Clock()
         self.high_score = 0
@@ -116,9 +118,12 @@ class App:
             for event in self._events():
                 if event.type == pygame.KEYDOWN:
                     if event.key in self.keys.quit:
+                        self.audio.music(None)
                         return None
                     if event.key in self.keys.pause:
                         paused = not paused
+                    if event.key in self.keys.music:
+                        self.audio.toggle_music()
             backlog += min(self.clock.tick(self.cfg.timing.logic_hz) / 1000, self.cfg.timing.max_frame_time)
             while backlog >= step:
                 backlog -= step
@@ -132,6 +137,9 @@ class App:
             self.renderer.draw_game(self.frame, game, paused, show_map)
             self._present(tick=False)
             s = game.state
+            room = self.rooms[s.room]
+            boss = any(marker is Marker.WARDEN for marker, _, _ in room.markers)
+            self.audio.music(None if s.phase in (Phase.GAME_OVER, Phase.VICTORY) else track_for(room.theme, boss))
             if s.phase is Phase.GAME_OVER and s.phase_timer >= self.cfg.game.game_over_time:
                 return game
             if s.phase is Phase.VICTORY:

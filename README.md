@@ -166,6 +166,7 @@ The monks left plenty behind when they fled.
 | Ctrl / Space | punch; **flying kick** when moving or in the air |
 | M / Tab | hold to see the map |
 | P | pause |
+| N | music on and off |
 | Esc | back to the title |
 
 ## Finding the way

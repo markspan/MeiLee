@@ -106,8 +106,14 @@ def synthesize(rate: int) -> dict[str, np.ndarray]:
 class Audio:
     """Plays the synthesised sounds through pygame's mixer, if there is one."""
 
-    def __init__(self, enabled: bool, volume: float, rate: int):
+    def __init__(self, enabled: bool, volume: float, rate: int, music: bool = True, music_volume: float = 0.3,
+                 fade: float = 1.2):
         self.sounds: dict[str, object] = {}
+        self.music_on, self.music_volume, self.fade_ms = music, music_volume, int(fade * 1000)
+        self._tracks: dict[str, object] = {}
+        self._playing: str | None = None
+        self._wanted: str | None = None
+        self._channel: object | None = None
         if not enabled:
             return
         try:
@@ -120,8 +126,43 @@ class Audio:
                 if channels > 1:
                     data = np.repeat(data[:, None], channels, axis=1)
                 self.sounds[name] = pygame.sndarray.make_sound(np.ascontiguousarray(data))
+            pygame.mixer.set_reserved(1)
+            self._channel = pygame.mixer.Channel(0)                   # music gets a channel of its own
         except Exception:      # no audio device: play silently
-            self.sounds = {}
+            self.sounds, self._channel = {}, None
+
+    def music(self, track: str | None) -> None:
+        """Play a music style on a loop (crossfading from the last), or ``None`` to fade out."""
+        self._wanted = track
+        if self._channel is None:
+            return
+        want = track if self.music_on else None
+        if want == self._playing:
+            return
+        channel = self._channel
+        if want is None:
+            channel.fadeout(self.fade_ms)  # type: ignore[attr-defined]
+        else:
+            channel.fadeout(self.fade_ms // 2)  # type: ignore[attr-defined]
+            channel.play(self._track(want), loops=-1, fade_ms=self.fade_ms)  # type: ignore[attr-defined]
+        self._playing = want
+
+    def toggle_music(self) -> None:
+        self.music_on = not self.music_on
+        self.music(self._wanted)
+
+    def _track(self, name: str) -> object:
+        """A style's loop as a pygame Sound, composed the first time it is needed."""
+        if name not in self._tracks:
+            import pygame
+
+            from .music import compose, render
+            freq, _size, channels = pygame.mixer.get_init()
+            data = (np.clip(render(compose(name), freq) * self.music_volume, -1, 1) * 32767).astype(np.int16)
+            if channels > 1:
+                data = np.repeat(data[:, None], channels, axis=1)
+            self._tracks[name] = pygame.sndarray.make_sound(np.ascontiguousarray(data))
+        return self._tracks[name]
 
     def play(self, name: str) -> None:
         sound = self.sounds.get(name)

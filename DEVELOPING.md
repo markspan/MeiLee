@@ -141,7 +141,9 @@ MeiLee/
   scroll.py     the title's hanging scroll and its drifting story
   script.py     the handwritten broad-pen script, every letter as pen strokes
   editor.py     the visual level editor
-  audio.py      sound effects and jingles synthesised with numpy
+  audio.py      sound effects and jingles synthesised with numpy; plays the music
+  music.py      music composed by code: pentatonic tunes per room theme, a
+                battle track for the summit, synthesised instruments, seamless loops
   levelcheck.py can the game be finished?
   config.py     every setting, TOML layering, generated documentation
   font.py       the game's 5x7 pixel font
