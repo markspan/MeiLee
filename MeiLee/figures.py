@@ -557,32 +557,105 @@ def _lion_head(cv: Canvas, h: Frame, rig: Rig, layer: int) -> None:
         cv.ellipse(h.at(6.4, -1.6), 1.7, 1.1, "fire", layer + 4)
 
 
+# The festival costume's long body: a cloth tube that wraps the dancer's own
+# body, arches back over a hump and then drags along the ground, ending in a
+# fanned tail. The dancer is the thick front of the tail.
+DRAGON_LENGTH = 56.0                  # units from the dancer's back to the tail tip
+DRAGON_GIRTH = 7.0                    # tube radius around the dancer's chest (units)
+DRAGON_TIP_GIRTH = 1.5                # tube radius at the tail (units)
+DRAGON_SAMPLES = 34                   # points along the spine: more is smoother
+DRAGON_TAPER = 1.3                    # how the girth falls off: above 1 keeps the front full longer
+
+
+def dragon_girth(share: float) -> float:
+    """Tube radius at ``share`` of the way from the chest (0) to the tail tip (1)."""
+    return DRAGON_GIRTH + (DRAGON_TIP_GIRTH - DRAGON_GIRTH) * share ** DRAGON_TAPER
+
+
+def _catmull_rom(points: list[Point], samples: int) -> list[Point]:
+    """``samples`` points along a smooth curve through ``points`` (ends included)."""
+    ext = [points[0], *points, points[-1]]
+    out: list[Point] = []
+    spans = len(points) - 1
+    for k in range(samples):
+        u = k / (samples - 1) * spans
+        i = min(int(u), spans - 1)
+        s = u - i
+        p0, p1, p2, p3 = ext[i], ext[i + 1], ext[i + 2], ext[i + 3]
+        out.append(tuple(                                                        # type: ignore[arg-type]
+            0.5 * (2 * p1[c] + (p2[c] - p0[c]) * s + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * s * s
+                   + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * s ** 3) for c in (0, 1)))
+    return out
+
+
+def dragon_spine(j: Joints, rig: Rig, t: Frame) -> list[Point]:
+    """The body's centre line, from the dancer's chest to the tail tip.
+
+    The first stretch runs down the dancer's torso (the costume wraps it); the rest is placed against the ground
+    (``y`` = 0 is the floor) so it drags whatever the dancer does. A ripple
+    runs along it with ``rig.wave``; ``rig.flow`` (the wind of a run or a
+    leap) lifts the hump.
+    """
+    back_x = j.pelvis[0]
+    lift = 0.06 * rig.flow
+    rise = [math.sin(rig.wave - 1.3 * k) for k in range(5)]
+    keys = [
+        t.at(0.4, 0.4),                                                    # around the chest
+        t.at(-2.0, -5.6),                                                  # the costume's waist
+        (back_x - 14.0, -16.0 - lift - 1.2 * rise[0]),                     # the hump
+        (back_x - 24.0, -8.0 - 0.6 * lift - 1.0 * rise[1]),
+        (back_x - 34.0, -0.85 * dragon_girth(0.62) - 0.8 * max(0.0, rise[2])),  # lying on the floor
+        (back_x - 44.0, -0.85 * dragon_girth(0.78) - 1.4 * max(0.0, rise[3])),
+        (back_x - DRAGON_LENGTH + 3.0, -3.2 - 1.6 * max(0.0, rise[4])),
+        (back_x - DRAGON_LENGTH, -6.0 - 0.8 * rise[4]),                    # the tip flicks up
+    ]
+    return _catmull_rom(keys, DRAGON_SAMPLES)
+
+
+def _dragon_body(cv: Canvas, j: Joints, rig: Rig, t: Frame, layer: int) -> None:
+    """Red silk tube, gold belly, scales and jade studs, a fur ridge, a fanned fur tail."""
+    spine = dragon_spine(j, rig, t)
+    n = len(spine)
+    girth = [dragon_girth(k / (n - 1)) for k in range(n)]
+    ups: list[Point] = []                                     # the side of the tube facing the sky
+    for k in range(n):
+        a, b_ = spine[max(0, k - 1)], spine[min(n - 1, k + 1)]
+        d = unit(sub(b_, a))                                  # runs backwards (towards the tail)
+        up = (d[1], -d[0])
+        ups.append(up if up[1] <= 0 else (-up[0], -up[1]))   # the normal pointing up the screen
+    for k in range(n - 1):
+        cv.capsule(spine[k], spine[k + 1], girth[k], girth[k + 1], "silk", layer)
+        lo_a, lo_b = add(spine[k], ups[k], -0.55 * girth[k]), add(spine[k + 1], ups[k + 1], -0.55 * girth[k + 1])
+        cv.capsule(lo_a, lo_b, 0.42 * girth[k], 0.42 * girth[k + 1], "gold", layer + 1)        # belly
+    for k in range(2, n - 2, 2):                                                               # scales
+        r = girth[k]
+        cv.ellipse(add(spine[k], ups[k], 0.15 * r), 0.55 * r, 0.45 * r, "gold", layer + 2)
+        cv.ellipse(add(spine[k], ups[k], 0.25 * r), 0.32 * r, 0.26 * r, "silk", layer + 3)
+        if k % 4 == 0:
+            cv.ellipse(add(spine[k + 1], ups[k + 1], 0.45 * r), 0.22 * r, 0.22 * r, "jade", layer + 3)
+    _fur(cv, [add(spine[k], ups[k], 0.9 * girth[k]) for k in range(1, n - 1, 2)],
+         1.0, layer + 4)                                                                       # fur ridge
+    front = n // 6
+    _fur(cv, [add(spine[k], ups[k], -0.92 * girth[k]) for k in range(front + 1)], 1.3, layer + 4)  # hem
+    # the tail: a fan of fur and gold plumes around the tip
+    tip, back = spine[-1], unit(sub(spine[-1], spine[-3]))
+    for k, spread in enumerate((-50.0, -20.0, 10.0, 40.0)):
+        a = math.radians(spread + 8.0 * math.sin(rig.wave + k))
+        d = (back[0] * math.cos(a) - back[1] * math.sin(a), back[0] * math.sin(a) + back[1] * math.cos(a))
+        cv.capsule(tip, add(tip, d, 7.5), 1.6, 0.5, "gold" if k % 2 else "silk", layer + 5)
+        _fur(cv, [add(tip, d, 5.0), add(tip, d, 7.8)], 1.4, layer + 6)
+    _fur(cv, [tip, add(tip, back, 1.4)], 2.0, layer + 7)                                       # pom-pom
+
+
 def draw_warden(cv: Canvas, j: Joints, rig: Rig, b: Build) -> None:
     p, t, h = frames(j)
-    # the long cloth body sweeping back from the head, gold-scaled with a fur fringe, ending in a pom-pom tail
-    cloth_edge = cloth(t.at(-3.0, 2.4), 7, 3.4, rig.flow * 0.6 + 10, curl=-3, wave=rig.wave, ripple=9, droop=0.5,
-                       limit=70)
-    hem = lerp(j.knees[1], j.hips[1], 0.3)
-    body = [h.at(-3.6, 3.6), t.at(-1.0, 2.8), *cloth_edge, add(cloth_edge[-1], (0.0, 3.4)), hem, t.at(-2.6, -4.0)]
-    cv.polygon(body, "silk", 0, soft=0.4)
-    for k, pt in enumerate(cloth_edge[1:-1]):                                    # gold scales along the cloth
-        cv.ellipse(add(pt, (0.0, 1.6)), 1.1, 0.9, "gold", 1)
-        cv.ellipse(add(pt, (0.6, 0.4 + 0.3 * (k % 2))), 0.6, 0.5, "jade", 2)
-    _fur(cv, [add(pt, (0.0, 3.0)) for pt in cloth_edge], 1.2, 2)                 # fringe
-    _fur(cv, [add(cloth_edge[-1], (-1.0, 1.2)), add(cloth_edge[-1], (-2.0, 2.2))], 2.0, 3)   # tail pom-pom
     _warden_arm(cv, j, 1, 8, FAR)
     dancer = (("silk", 2.4, 2.0), ("silk", 1.9, 1.5), ("claw", 1.5, 1.0))
     leg(cv, j, 1, 10, FAR, *dancer)
     _fur(cv, [lerp(j.knees[1], j.ankles[1], 0.75), lerp(j.knees[1], j.ankles[1], 0.9)], 1.8, 11, FAR)  # fur leggings
-    cv.polygon([t.at(-2.4, 2.6), t.at(-4.0, 0.4), t.at(-3.6, -3.4), p.at(-2.8, 1.8), p.at(2.6, 1.8),
-                t.at(3.2, -3.0), t.at(3.0, 0.8), t.at(1.8, 2.6)], "silk", 20)
-    for row in range(3):                                                         # gold scale rows on the back
-        for col in range(3):
-            cv.ellipse(t.at(-2.4 + 1.8 * col + 0.9 * (row % 2), 0.8 - 1.8 * row), 0.8, 0.7, "gold", 21)
-    _fur(cv, [p.at(-2.8 + 1.4 * k, 1.6) for k in range(5)], 1.1, 22)            # fur sash
+    _dragon_body(cv, j, rig, t, 14)                                              # wraps the dancer
     leg(cv, j, 0, 30, 1.0, *dancer)
     _fur(cv, [lerp(j.knees[0], j.ankles[0], 0.75), lerp(j.knees[0], j.ankles[0], 0.9)], 1.8, 31)
-    cv.capsule(t.at(-0.4, 1.4), j.neck, 2.0, 1.8, "silk", 33)
     _lion_head(cv, h, rig, 34)
     _warden_arm(cv, j, 0, 46, 1.0)
 
@@ -874,7 +947,7 @@ CHARACTERS = {
                               (124, 82), 74, GOLEM_SCALE),
     "chariot": Character(ARCHER_BUILD, ARCHER_MATERIALS, draw_chariot, CHARIOT_MOVES, (90, 60), 50),
     "archer": Character(ARCHER_BUILD, ARCHER_MATERIALS, draw_archer, ARCHER_MOVES, (88, 60), 52),
-    "warden": Character(WARDEN_BUILD, WARDEN_MATERIALS, draw_warden, WARDEN_MOVES, (124, 84), 74),
+    "warden": Character(WARDEN_BUILD, WARDEN_MATERIALS, draw_warden, WARDEN_MOVES, (156, 84), 74),
 }
 
 

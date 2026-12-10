@@ -66,7 +66,8 @@ existing games (names, characters, art, music, levels, look).
   `kind="bolt"`, chest height: duck). The war chariot (`R`, summit) races
   wall to wall and tramples anyone on the floor below `CHARIOT_CLEARANCE`.
   The Warden is drawn as the Dragon Warden and breathes fireballs (`Disc`
-  with `kind="fire"`).
+  with `kind="fire"`). Its long body (`figures.dragon_spine`, `DRAGON_*`)
+  wraps the dancer and drags on the floor behind; it is costume only, not part of the hit box.
 * `%` nets and `~` vines parse to `Tile.LADDER` (`level.CLIMB_LOOKS` keeps
   the look); room settings `bricks`, `grass`, `backdrop` are `Room.style`
   (`level.STYLE_KEYS`; the editor cycles them with F6, F7, F8). A new

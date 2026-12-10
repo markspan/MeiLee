@@ -110,3 +110,19 @@ def test_figures_scale_with_detail() -> None:
     small, _ = FigureDrawer(1).figure("mei", Pose("stand"))
     large, _ = FigureDrawer(4).figure("mei", Pose("stand"))
     assert 3.5 <= large.get_height() / small.get_height() <= 4.5
+
+
+def test_dragon_body_drags_on_the_floor_in_every_pose() -> None:
+    """The Warden's long body never sinks below the floor and its back half lies on it."""
+    from MeiLee.figures import WARDEN_BUILD, WARDEN_MOVES, dragon_girth, dragon_spine, frames
+    from MeiLee.poses import solve
+
+    for name, rigs in WARDEN_MOVES.items():
+        for rig in rigs:
+            j = solve(rig, WARDEN_BUILD)
+            spine = dragon_spine(j, rig, frames(j)[1])
+            n = len(spine)
+            back = [(y, dragon_girth(k / (n - 1))) for k, (_, y) in enumerate(spine) if k >= n // 2]
+            assert all(y + 0.5 * r <= 0.5 for y, r in back), name          # never through the floor
+            assert min(-y - r for y, r in back) < 1.0, name                 # and part of it rests on it
+            assert spine[-1][0] < j.pelvis[0] - 40, name
