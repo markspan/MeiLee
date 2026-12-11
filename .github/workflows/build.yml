@@ -1,0 +1,107 @@
+# Builds standalone Mei Lee programs with Nuitka:
+#   Windows x64        MeiLee-windows-x64.exe  (one file, no Python needed)
+#   macOS Apple chip   MeiLee-macos-arm64.zip  (MeiLee.app)
+#   macOS Intel        MeiLee-macos-x64.zip    (MeiLee.app)
+#
+# Run it by hand from the Actions tab ("Run workflow"): the programs appear as
+# downloads on the run's page. Pushing a tag such as v0.2.0 also attaches
+# them to a GitHub release for that tag.
+name: Build executables
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: macos-latest
+            target: macos-arm64
+          - os: macos-15-intel
+            target: macos-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      NUITKA_CACHE_DIR: ${{ github.workspace }}/.nuitka-cache
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Cache Nuitka's compiled C
+        uses: actions/cache@v4
+        with:
+          path: .nuitka-cache
+          key: nuitka-${{ matrix.target }}-${{ hashFiles('MeiLee/**/*.py', 'packaging/*.py') }}
+          restore-keys: nuitka-${{ matrix.target }}-
+
+      - name: Install Nuitka and dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install nuitka==4.4.2 zstandard numpy pygame-ce
+
+      - name: Build
+        run: python packaging/build.py
+
+      - name: Check that the program starts
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            program=./dist/MeiLee.exe
+          else
+            # packaging/build.py names it MeiLeeApp (see MAC_EXECUTABLE).
+            program=./dist/MeiLee.app/Contents/MacOS/MeiLeeApp
+          fi
+          "$program" --help
+          "$program" --write-config settings.toml
+          test -s settings.toml
+
+      - name: Package
+        run: |
+          mkdir upload
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp dist/MeiLee.exe "upload/MeiLee-${{ matrix.target }}.exe"
+          else
+            # ditto keeps the bundle's symlinks and code signature intact.
+            ditto -c -k --keepParent dist/MeiLee.app "upload/MeiLee-${{ matrix.target }}.zip"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeiLee-${{ matrix.target }}
+          path: upload/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: upload
+          merge-multiple: true
+      - name: Attach the programs to a release for this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" upload/* \
+            --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes \
+          || gh release upload "$GITHUB_REF_NAME" upload/* --repo "$GITHUB_REPOSITORY" --clobber

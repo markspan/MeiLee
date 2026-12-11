@@ -175,6 +175,9 @@ MeiLee/
   data/chronicle.txt  the ten pages found in books
 tools/
   readme_shots.py  stages and saves the README's screenshots
+packaging/
+  build.py      compiles the standalone programs with Nuitka
+  launch.py     the script Nuitka compiles (runs MeiLee.__main__)
 ```
 
 The rules (`world.py`, `items.py`, `physics.py`, `level.py`,
@@ -206,3 +209,26 @@ figures at 10 pixels per unit on the game's own backdrops and tiles, with
 the title in the scroll's hand. Name scenes to make only those, for example
 `python tools/readme_shots.py cast portraits`. Run it again after changing
 how the game looks.
+
+## Standalone programs
+
+The *Build executables* workflow (`.github/workflows/build.yml`) compiles
+the game with [Nuitka](https://nuitka.net) into programs that need no
+Python: `MeiLee-windows-x64.exe` (one file) and `MeiLee.app` for macOS on
+Apple chips (`arm64`) and Intel (`x64`), zipped. Start it from the Actions
+tab with *Run workflow* and download the programs from the run's page, or
+push a tag such as `v0.2.0` to attach them to a release for that tag. The
+programs are not code-signed.
+
+`packaging/build.py` holds the Nuitka command, so a local build is the same
+as the workflow's. Windows needs Visual Studio's C++ tools, macOS the Xcode
+command line tools:
+
+```bash
+pip install nuitka zstandard numpy pygame-ce
+python packaging/build.py             # dist/MeiLee.exe or dist/MeiLee.app
+```
+
+Nuitka works in a temporary folder outside the project, so OneDrive or a
+virus scanner cannot lock its scratch files; only the finished program is
+moved into `dist/`. A first Windows build takes five to ten minutes.

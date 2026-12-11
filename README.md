@@ -178,7 +178,14 @@ the pages of the chronicle she has read.
 
 ## Playing
 
-You need Python 3.11 or newer.
+Ready-made programs for Windows and macOS, which need no Python, are
+attached to each release on the repository's Releases page:
+`MeiLee-windows-x64.exe`, and `MeiLee.app` zipped for Macs with an Apple
+chip (`arm64`) or an Intel one (`x64`). They are not signed, so on first
+start Windows may warn you (choose *More info*, then *Run anyway*); on a
+Mac, right-click `MeiLee.app` and choose *Open*.
+
+To play from the source instead, you need Python 3.11 or newer.
 
 ```bash
 pip install -e .
