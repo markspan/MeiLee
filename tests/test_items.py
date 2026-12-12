@@ -95,12 +95,12 @@ def test_reading_a_book_waits_for_fire_and_turns_the_pages() -> None:
 
 def test_a_charm_takes_a_blow_for_mei_lee() -> None:
     g = game(room("a", [".....Pa....^^^^", FLOOR]), overrides=CALM)
-    lives = g.state.lives
+    blows = g.state.blows
     run(g, Controls(right=True), 0.3)
     assert g.state.charms == 1
     events = run(g, Controls(right=True), 0.7)
     assert "charm" in events and "hurt" not in events
-    assert g.state.lives == lives and g.state.charms == 0
+    assert g.state.blows == blows and g.state.charms == 0
 
 
 def test_a_peach_gives_a_life() -> None:

@@ -20,7 +20,8 @@ import pygame
 from . import font
 from .ambience import Scene, backdrop_scene, room_scene
 from .animation import Pose, enemy_flash, enemy_pose, player_flash, player_pose, player_visible
-from .config import BackdropConfig
+from .config import BackdropConfig, EndingConfig
+from .ending import Cues, Ending
 from .figures import FigureDrawer
 from .items import Loot
 from .level import FIELD_H, FIELD_W, PROPS, TILE, Room, Tile, layout
@@ -81,7 +82,8 @@ class Text:
 class Renderer:
     """Draws whole frames; keeps the per-room and per-figure caches."""
 
-    def __init__(self, detail: int = 4, playfield_top: int = 24, backdrops: BackdropConfig | None = None):
+    def __init__(self, detail: int = 4, playfield_top: int = 24, backdrops: BackdropConfig | None = None,
+                 ending: EndingConfig | None = None):
         self.d = detail
         self.life = backdrops or BackdropConfig()
         self.top = playfield_top * detail
@@ -100,6 +102,8 @@ class Renderer:
         self._backdrops: dict[str, Scene] = {}
         self._places: dict[str, tuple[int, int]] | None = None
         self._scroll: Scroll | None = None
+        self._ending_cfg = ending or EndingConfig()
+        self._ending: Ending | None = None
 
     # ------------------------------------------------------------ helpers
     def u(self, value: float) -> int:
@@ -204,6 +208,10 @@ class Renderer:
             self.draw_map(frame, game, "PAUSED" if paused else "")
         if s.phase is Phase.GAME_OVER:
             self.text.centred(frame, "GAME OVER", self.u(92), RED, self.px(3))
+        elif game.dying() and s.lives:
+            left = "1 LIFE LEFT" if s.lives == 1 else f"{s.lives} LIVES LEFT"
+            self.text.centred(frame, "MEI LEE HAS FALLEN", self.u(84), RED, self.px(2))
+            self.text.centred(frame, f"{left}  -  BACK TO WHERE SHE BEGAN", self.u(104), TEXT, self.px(0.75))
 
     def _props_of(self, room: Room) -> list[tuple[int, int, Tile]]:
         if room.key not in self._prop_cells:
@@ -283,16 +291,23 @@ class Renderer:
             left = game.seals_left()
             draw_seal(frame, self.u(74), self.u(11), 0.0, max(1, d * 2 // 3))
             self.text.draw(frame, f"X {left}", self.u(80), self.u(8.5), JADE if left else DIM, big)
-        icon = Pose("stand")
-        for i in range(min(s.lives, 6)):
-            self.icons.blit(frame, "mei", icon, w - self.u(8 + i * 9), self.u(21))
-        if s.charms:
-            charm = self._charm_icon()
-            right = w - self.u(8 + min(s.lives, 6) * 9)
-            for i in range(s.charms):
-                frame.blit(charm, (right - (i + 1) * (charm.get_width() + self.u(1.5)), self.u(14)))
-        if s.lives > 6:
-            self.text.draw(frame, f"+{s.lives - 6}", w - self.u(70), self.u(12), TEXT, small)
+        lives = f"X {s.lives}"
+        left = w - self.u(4) - self.text.width(lives, big)
+        self.text.draw(frame, lives, left, self.u(3.5), TEXT, big)
+        self.icons.blit(frame, "mei", Pose("stand"), left - self.u(6), self.u(11))
+        self._blows(frame, game, w - self.u(4), self.u(14))
+        charm = self._charm_icon()
+        for i in range(s.charms):
+            frame.blit(charm, (left - self.u(12) - (i + 1) * (charm.get_width() + self.u(1.5)), self.u(3.5)))
+
+    def _blows(self, frame: pygame.Surface, game: Game, right: int, y: int) -> None:
+        """Mei Lee's strength in this life: a bar that loses a notch with every blow, red when it runs low."""
+        total, left = game.cfg.game.blows_per_life, game.blows_left()
+        width, height, gap = self.u(50), self.u(4), max(1, self.u(0.5))
+        colour = JADE if left * 3 > total else RED
+        for i in range(total):
+            x0, x1 = right - width + width * i // total, right - width + width * (i + 1) // total
+            frame.fill(colour if i < left else shade(DIM, 0.4), (x0, y, max(1, x1 - x0 - gap), height))
 
     # ------------------------------------------------------------------ map
     def draw_map(self, frame: pygame.Surface, game: Game, title: str = "") -> None:
@@ -438,20 +453,32 @@ class Renderer:
         if high_score:
             self.text.draw(frame, f"HIGH {high_score:06d}", self.u(4), self.u(4), TEXT, self.px(0.75))
 
+    @property
+    def ending(self) -> Ending:
+        """The ending's pictures, painted the first time they are needed."""
+        if self._ending is None:
+            self._ending = Ending(self.d, self._ending_cfg, self.life, self.figures)
+        return self._ending
+
     def draw_victory(self, frame: pygame.Surface, game: Game, time: float) -> None:
-        self._scene(frame, self._backdrop("dusk", 11), time)
-        w, h = frame.get_size()
-        peak = [(self.u(40), h), (self.u(160), self.u(122)), (self.u(280), h)]
-        pygame.draw.polygon(frame, (70, 56, 92), peak)
-        pygame.draw.lines(frame, (250, 220, 200), False, peak, max(1, self.d // 2))
-        hop = time % 2 > 1.6
-        self._shadow(frame, self.u(196), self.u(122), 22)
-        self.figures.blit(frame, "warden", Pose("down", 0, -1), self.u(196), self.u(122))
-        self._shadow(frame, self.u(150), self.u(122), 18)
-        self.figures.blit(frame, "mei", Pose("peak" if hop else "stand", int(time / 0.32) % 4), self.u(150),
-                          self.u(122 - (6 if hop else 0)))
-        self.text.centred(frame, "THE SUMMIT IS FREE", self.u(26), JADE, self.px(2))
-        self.text.centred(frame, "THE WARDEN IS BEATEN AND THE SEALS SHINE AGAIN", self.u(48), TEXT, self.px(0.75))
-        self.text.centred(frame, f"FINAL SCORE {game.state.score:06d}", self.u(146), HUD_LINE, self.px(1.5))
-        if time > 2 and int(time * 2) % 2 == 0:
-            self.text.centred(frame, "PRESS FIRE", self.u(180), TEXT, self.px(1))
+        """The ending at ``time``, with its captions and, on the festival night, the final score."""
+        self.ending.draw(frame, time)
+        cues = self.ending.cues
+        self._captions(frame, cues, time)
+        if time < cues.night:
+            return
+        self.text.centred(frame, "THE VALLEY IS FREE", self.u(12), JADE, self.px(2))
+        self.text.centred(frame, f"FINAL SCORE {game.state.score:06d}", self.u(33), HUD_LINE, self.px(1.25))
+        if int(time * 2) % 2 == 0:
+            self.text.centred(frame, "PRESS FIRE", self.u(188), TEXT, self.px(1))
+
+    def _captions(self, frame: pygame.Surface, cues: Cues, time: float) -> None:
+        """What is happening, in a line at the top of the picture."""
+        lines = ((0.8, cues.whole - 0.6, "ONE BY ONE THE SHARDS OF JADE COME HOME"),
+                 (cues.whole + 0.8, cues.village - 0.9, "THE GREAT SEAL IS WHOLE AGAIN"),
+                 (cues.village + 0.6, cues.sweep + 0.5, "AND DOWN BY THE RIVER..."),
+                 (cues.alive + 0.5, cues.alive + 6, "THE BELL RINGS ACROSS THE WATER"),
+                 (cues.alive + 7, cues.evening, "MEI LEE IS HOME"))
+        for start, end, line in lines:
+            if start <= time < end:
+                self.text.centred(frame, line, self.u(14), TEXT, self.px(1))

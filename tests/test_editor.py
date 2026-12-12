@@ -102,10 +102,10 @@ def test_f6_to_f8_cycle_a_rooms_looks_and_the_file_keeps_them(editor: Editor) ->
     import pygame
 
     from MeiLee.editor import LOOK_KEYS
-    from MeiLee.level import STYLE_KEYS, load_rooms
+    from MeiLee.level import STYLE_KEYS, backdrops_for, load_rooms
     ed = editor
     for key, look in LOOK_KEYS.items():
-        choices = STYLE_KEYS[look]
+        choices = backdrops_for(ed.draft.theme) if look == "backdrop" else STYLE_KEYS[look]
         start = choices.index(ed.draft.style.get(look, choices[0]))
         seen = []
         for _ in range(len(choices)):
@@ -118,6 +118,16 @@ def test_f6_to_f8_cycle_a_rooms_looks_and_the_file_keeps_them(editor: Editor) ->
     ed.next_look("backdrop")
     ed.save()
     assert load_rooms(ed.path)["gate"].look("backdrop") == "great-temple"
+
+
+def test_f8_offers_an_inside_room_the_scenes_that_suit_it(editor: Editor) -> None:
+    from MeiLee.level import HALL_BACKDROPS
+    editor.draft.theme = "temple"
+    editor.draft.style["backdrop"] = "river"                     # left over from when it was an open-air room
+    editor.next_look("backdrop")
+    assert "backdrop" not in editor.draft.style                  # back to the plain hall
+    editor.next_look("backdrop")
+    assert editor.draft.style["backdrop"] == HALL_BACKDROPS[0]
 
 
 def test_the_editor_shows_a_rooms_backdrop(editor: Editor) -> None:

@@ -70,9 +70,20 @@ BRICKS = ("ashlar", "rubble", "blocks", "herringbone")
 GRASSES = ("tufts", "flowers", "reeds", "clover")
 BACKDROPS = ("mountains", "temple", "great-temple",       # temple: far off on a peak; the rest stand close behind
              "bamboo", "waterfall", "rice-terraces", "river", "city-wall", "lake-pavilion")
-STYLE_KEYS = {"bricks": BRICKS, "grass": GRASSES, "backdrop": BACKDROPS}
+#: Scenes behind the inside rooms; "mountains", the default, is a plain cave or hall there.
+CAVE_BACKDROPS = ("crystal-cave", "sunken-lake", "hot-springs", "quarry-works", "smelter", "frozen-fall")
+HALL_BACKDROPS = ("scroll-library", "sealed-archive", "kitchen", "founders-shrine", "great-bell", "granary",
+                  "sleeping-quarters", "bath-hall", "moon-windows", "quiet-cells", "audience-hall", "incense-hall",
+                  "weapon-hall")
+STYLE_KEYS = {"bricks": BRICKS, "grass": GRASSES, "backdrop": BACKDROPS + CAVE_BACKDROPS + HALL_BACKDROPS}
 _TILES = {**{t.value: t for t in Tile if t is not Tile.GATE}, **dict.fromkeys(GATE_GROUPS, Tile.GATE),
           **dict.fromkeys(MARKER_CHARS, Tile.AIR), NET: Tile.LADDER, VINE: Tile.LADDER}
+
+
+def backdrops_for(theme: str) -> tuple[str, ...]:
+    """The backdrops that suit a theme, the default first (others are not drawn there)."""
+    inside = {"cave": CAVE_BACKDROPS, "ice": CAVE_BACKDROPS, "temple": HALL_BACKDROPS}.get(theme)
+    return BACKDROPS if inside is None else (BACKDROPS[0], *inside)
 
 
 def tile_of(char: str) -> Tile:

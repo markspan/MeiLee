@@ -20,7 +20,11 @@
 ; herringbone; grass = tufts, flowers, reeds or clover; backdrop = mountains,
 ; temple (a distant temple on a far peak), or a scene standing close behind
 ; the room: great-temple, bamboo, waterfall, rice-terraces, river, city-wall
-; or lake-pavilion (open-air themes only). persist: rooms with the same name keep
+; or lake-pavilion (open-air themes only). Inside rooms have scenes of their own:
+; crystal-cave, sunken-lake, hot-springs, quarry-works, smelter, frozen-fall (cave
+; and ice); scroll-library, sealed-archive, kitchen, founders-shrine, great-bell,
+; granary, sleeping-quarters, bath-hall, moon-windows, quiet-cells, audience-hall,
+; incense-hall, weapon-hall (temple). persist: rooms with the same name keep
 ; their foes where Mei Lee left them, and awake foes follow her sideways from
 ; one such room to the next (the three rooms of the summit).
 
@@ -130,6 +134,7 @@ down = grove
 unlocks = D
 bricks = rubble
 grass = reeds
+backdrop = crystal-cave
 |##########H#############################|
 |#.........H............................#|
 |#.........E............................#|
@@ -194,6 +199,7 @@ up = library
 down = falls
 unlocks = F
 bricks = herringbone
+backdrop = kitchen
 |######H#################################|
 |#.....H................................#|
 |#.....H................................#|
@@ -225,11 +231,12 @@ down = kitchen
 unlocks = F
 bricks = blocks
 grass = clover
+backdrop = scroll-library
 |########################################|
 |#......................................#|
 |#......................................#|
 |#.............................o........#|
-|#...................b..................#|
+|#......................................#|
 |#.........==========================H==#|
 |#...................................H..#|
 |#...................................H..#|
@@ -257,6 +264,7 @@ down = caves
 unlocks = F
 bricks = rubble
 grass = reeds
+backdrop = founders-shrine
 |########################################|
 |#......................................#|
 |#......................................#|
@@ -288,6 +296,7 @@ up = hall
 down = courtyard
 unlocks = F
 grass = flowers
+backdrop = great-bell
 |########################H###############|
 |#.......................H..............#|
 |#.......................F..............#|
@@ -567,6 +576,7 @@ down = ferry
 unlocks = J
 bricks = rubble
 grass = reeds
+backdrop = sunken-lake
 |########################################|
 |#......................................#|
 |#......................................#|
@@ -598,6 +608,7 @@ right = caves
 up = garden
 unlocks = J
 grass = flowers
+backdrop = hot-springs
 |##############################H#########|
 |#.............................H........#|
 |#.............................H........#|
@@ -629,6 +640,7 @@ right = tunnels
 up = archive
 unlocks = K
 bricks = herringbone
+backdrop = granary
 |########H###############################|
 |#.......H..............................#|
 |#.......H..............................#|
@@ -661,6 +673,7 @@ down = quarry
 unlocks = K
 bricks = blocks
 grass = clover
+backdrop = quarry-works
 |########################################|
 |#......................................#|
 |#......................................#|
@@ -692,6 +705,7 @@ up = bathhouse
 unlocks = K
 bricks = rubble
 grass = reeds
+backdrop = smelter
 |############################H###########|
 |#...........................H..........#|
 |#...........................H..........#|
@@ -789,6 +803,7 @@ down = storehouse
 unlocks = M
 bricks = blocks
 grass = clover
+backdrop = sealed-archive
 |##############################H#########|
 |#.............................H........#|
 |#.............................M........#|
@@ -821,6 +836,7 @@ up = terrace
 unlocks = M
 bricks = rubble
 grass = reeds
+backdrop = sleeping-quarters
 |####################H###################|
 |#...................H..................#|
 |#...................H..................#|
@@ -852,6 +868,7 @@ up = aviary
 down = forge
 unlocks = M
 grass = flowers
+backdrop = bath-hall
 |##############H#########################|
 |#.............H........................#|
 |#.............H........................#|
@@ -915,12 +932,13 @@ down = garden
 unlocks = N
 bricks = blocks
 grass = clover
+backdrop = moon-windows
 |########################################|
 |#......................................#|
 |#......................................#|
 |#......................................#|
 |#...................................o..#|
-|#.......................b..............#|
+|#......................................#|
 |#........===H==========================#|
 |#...........H..........................#|
 |#...........H..........................#|
@@ -947,6 +965,7 @@ up = cliffs
 unlocks = N
 bricks = rubble
 grass = reeds
+backdrop = quiet-cells
 |##################H#####################|
 |#.................H....................#|
 |#.................H....................#|
@@ -979,6 +998,7 @@ up = steps
 down = belltower
 unlocks = N
 grass = flowers
+backdrop = audience-hall
 |####################H###################|
 |#...................H..................#|
 |#...................H..................#|
@@ -1009,6 +1029,7 @@ left = hall
 right = armory
 unlocks = N
 bricks = herringbone
+backdrop = incense-hall
 |########################################|
 |#......................................#|
 |#......................................#|
@@ -1041,6 +1062,7 @@ down = archive
 unlocks = N
 bricks = blocks
 grass = clover
+backdrop = weapon-hall
 |########################################|
 |#......................................#|
 |#......................................#|
@@ -1177,7 +1199,7 @@ grass = clover
 |#.......................H..............#|
 |#.......................H..............#|
 |#.......................H...o..........#|
-|#.......................H..b...........#|
+|#.......................H..............#|
 |#...........o.####H============........#|
 |#.............####H....................#|
 |#..........#######H....................#|
@@ -1208,7 +1230,7 @@ grass = reeds
 |#......................................#|
 |#......................................#|
 |#..............o........o..............#|
-|#.................c.b..................#|
+|#.................c....................#|
 |#.........==H==============H==.........#|
 |#...........H..............H...........#|
 |#...........H..............H...........#|
@@ -1231,6 +1253,7 @@ left = windgate
 right = ridge
 unlocks = N
 grass = flowers
+backdrop = frozen-fall
 |########################################|
 |#......................................#|
 |#......................................#|

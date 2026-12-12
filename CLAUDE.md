@@ -14,7 +14,7 @@ existing games (names, characters, art, music, levels, look).
   the backstory in `MeiLee/data/story.txt`, the chronicle's pages in
   `MeiLee/data/chronicle.txt` (one per book), figures in `figures.py`,
   crates, barrels, lecterns and treasures in `props.py`,
-  scenery in `scenery.py`, the scroll script's letters in `script.py`,
+  scenery in `scenery.py`, `vistas.py` and `interiors.py`, the scroll script's letters in `script.py`,
   sounds in `audio.py`, music in `music.py` (composed by code from seeded
   motifs; new tunes come from changing a style, never from existing music).
   No downloaded fonts, images or sounds.
@@ -27,7 +27,9 @@ existing games (names, characters, art, music, levels, look).
 * `ruff check .` and `pytest` before committing. After editing rooms,
   `python -m MeiLee.levelcheck` must still say "finishable" and "every
   spike pit can be jumped" (it plays a real jump over each pit up to four
-  tiles wide, from both sides: low ceilings and nets beside a pit fail it).
+  tiles wide, from both sides: low ceilings and nets beside a pit fail it),
+  and "no spikes or blades under a low ceiling" (a jump needs seven free rows,
+  `world.jump_rows`; remove the hazard rather than loosen the check).
 * `README.md` is for players: Mei Lee's story, screenshots, how to play.
   No history or programming details there; those go in `DEVELOPING.md`.
   The screenshots in `docs/images` come from `python tools/readme_shots.py`;
@@ -77,10 +79,20 @@ existing games (names, characters, art, music, levels, look).
   new one is a painter there plus its name in `level.BACKDROPS`. A
   `vistas.Vista` names where water falls or lies, and `ambience` animates
   it (`Cascade`, `Ripples`). Colours live in `palette.py`.
+* Caves and halls have scenes too (`interiors.CAVES`, `interiors.HALLS`, one
+  per inside room; names in `level.CAVE_BACKDROPS`/`HALL_BACKDROPS`;
+  `level.backdrops_for(theme)` says what suits a theme). Painters use a `Brush`
+  in units and return an `Interior` whose lamps, steam, sparks and water
+  `ambience._inside` moves. Never paint what looks playable: no ladders, no
+  flames near the floor, nothing brighter than the figures.
+* The ending is `ending.Ending` (pure function of time, timing in
+  `config.EndingConfig`, cues and sounds in `ending.Cues`), with the village and
+  its people in `village.py`. Its music is the styles `homecoming` and
+  `victory` in `music.py`; `victory` starts as the last shard lands.
 * Golems are big (`world.SIZES`, drawn through `figures.Scaled` at
   `GOLEM_SCALE`), so their spawn points need six free rows (`level.validate`).
   They leap (`Mode.AIR`, landing shakes the ground and throws Mei Lee down
-  without a life), drop off ledges toward her, and roll hostile barrels
+  without counting as a blow), drop off ledges toward her, and roll hostile barrels
   (`RollingBarrel.hostile`) that her blows send back. `Enemy.action` says
   what a wind-up leads to.
 * Crows, archers and the Warden (`world.HOPPERS`) that find their way barred
@@ -91,10 +103,16 @@ existing games (names, characters, art, music, levels, look).
   `enemies.hop_*`). The chariot smashes crates and bowls barrels on ahead.
 * Fire is edge-triggered: standing = punch, moving or airborne = flying
   kick. Jump needs a fresh press of up; holding up climbs.
+* Ten blows (`game.blows_per_life`) cost a life and send Mei Lee back to the
+  start marker (`Game._begin_again`); seals, gates and kept foes stay. Ten
+  lives, then game over. `GameState.blows` counts this life's blows.
+* Blades turn back `hazards.blade_clearance` tiles before a low ceiling.
 * A gate group opens when every room listing it in `unlocks` has no seals.
 * Rooms sharing a `persist` name (`level.realm`; the three summit rooms) keep
   their foes in `GameState.kept`; awake foes follow Mei Lee sideways between
   them as `GameState.arriving` (`Game._leave_room`, `_followers_arrive`).
+  The Warden below `enemies.chariot_call` of its strength calls the chariot
+  in from its room, visited or not (`_call_chariot`).
 * Crates (`x`) and barrels (`k`) are `level.PROPS`: in `SOLID` until the
   room's `GameState.cleared` set holds them (`RoomView(cleared=...)`).
   `levelcheck` treats them as cleared; `level.FIXED` is the solid that never

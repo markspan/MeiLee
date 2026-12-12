@@ -55,3 +55,18 @@ def test_disabled_audio_takes_music_calls_silently() -> None:
     audio.music("outdoor")
     audio.toggle_music()
     audio.music(None)
+
+
+def test_the_victory_music_opens_with_its_call_and_the_whole_band() -> None:
+    score = compose("victory")
+    horn = [n for n in score.notes if n.voice == "horn"]
+    call = [degree_pitch(score.style, degree) for _, degree in score.style.opening]
+    assert [n.pitch for n in horn[:len(call)]] == pytest.approx(call)
+    assert call[0] < call[1] < call[2] < call[3]                # it climbs
+    assert {"second", "strings", "bell", "drum", "gong", "bass"} <= {n.voice for n in score.notes}
+    assert all(n.start + 1e-6 < score.beats for n in score.notes)
+    assert score.style.root == compose("homecoming").style.root      # the first leads into the second
+
+
+def test_the_endings_music_is_kept_out_of_the_rooms() -> None:
+    assert not {"homecoming", "victory"} & {track_for(theme, False) for theme in ("outdoor", "cave", "temple", "night")}

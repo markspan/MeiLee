@@ -95,6 +95,11 @@ def supports(view: TileView, column: int, row: int) -> bool:
     return tile is Tile.LADDER and view.kind(column, row - 1) is not Tile.LADDER
 
 
+def headroom(view: TileView, column: int, row: int, rows: int) -> bool:
+    """Whether ``rows`` tiles, counting up from this one, are all free of anything solid."""
+    return not any(is_solid(view, column, r) for r in range(row - rows + 1, row + 1))
+
+
 def at_boundary(y: float) -> bool:
     return abs(y - round(y / TILE) * TILE) < EPS
 

@@ -40,6 +40,14 @@ Colour = tuple[int, int, int]
 Point = tuple[float, float]
 
 
+def soft_light(width: int, height: int, colour: Colour) -> pygame.Surface:
+    """A glow for additive blending that dies away to nothing inside its own edges."""
+    ys, xs = np.mgrid[0:height, 0:width]
+    r2 = ((xs - width / 2) / (width / 2)) ** 2 + ((ys - height / 2) / (height / 2)) ** 2
+    rgb = (np.array(colour, np.float32) * (np.clip(1 - r2, 0, 1) ** 2 * np.exp(-1.6 * r2))[..., None]).astype(np.uint8)
+    return pygame.surfarray.make_surface(rgb.swapaxes(0, 1))
+
+
 @dataclass(frozen=True, slots=True)
 class Material:
     """Four tones, darkest first; emissive materials glow at full tone."""

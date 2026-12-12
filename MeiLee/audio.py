@@ -68,6 +68,7 @@ def synthesize(rate: int) -> dict[str, np.ndarray]:
         "hit": _mix(tone(90, 0.12, rate, "sine", slide=0.6, decay=18, volume=0.7), noise(0.05, rate, 60, 0.4)),
         "knockdown": _mix(tone(160, 0.3, rate, "square", slide=0.4, decay=8, volume=0.3), noise(0.15, rate, 20, 0.3)),
         "hurt": tone(520, 0.45, rate, "square", slide=0.3, decay=4, volume=0.3),
+        "death": phrase((7, 5, 3, 0), 0.16, rate, "square") * 0.7,
         "seal": np.concatenate([tone(_note(9), 0.07, rate, "triangle", decay=10, volume=0.4),
                                 tone(_note(12), 0.16, rate, "triangle", decay=8, volume=0.4)]),
         "gate": phrase((12, 11, 10, 9, 7, 5), 0.07, rate, "square") * 0.6,
@@ -97,6 +98,16 @@ def synthesize(rate: int) -> dict[str, np.ndarray]:
         "deflect": _mix(tone(880, 0.12, rate, "triangle", slide=0.8, decay=18, volume=0.3),
                         noise(0.08, rate, 50, 0.3, seed=12)),
         "enemy": tone(110, 0.2, rate, "triangle", slide=1.3, decay=8, volume=0.3),
+        **{f"shard {k}": _mix(tone(_note(step), 0.5, rate, "sine", decay=9, volume=0.3),     # jade on jade
+                              tone(_note(step) * 2.76, 0.2, rate, "sine", decay=24, volume=0.14),
+                              noise(0.02, rate, 80, 0.12, seed=20 + k))
+           for k, step in enumerate((5, 7, 8, 9, 10, 12, 13, 14))},
+        "whole": _mix(*(tone(110 * ratio, 2.8, rate, "sine", decay=decay, volume=volume)     # the great bell
+                        for ratio, decay, volume in ((0.5, 1.3, 0.4), (1.0, 1.5, 0.45), (1.19, 1.9, 0.2),
+                                                     (2.0, 2.2, 0.25), (2.76, 3.2, 0.16), (4.07, 4.5, 0.1))),
+                      noise(0.08, rate, 40, 0.3, seed=30)),
+        "firework": _mix(noise(0.7, rate, 6, 0.16, seed=31), tone(75, 0.25, rate, "sine", slide=0.6, decay=12,
+                                                                  volume=0.28)),
         "victory": phrase((5, 7, 9, 10, 12, 10, 12, 14, 15), 0.14, rate),
         "game over": phrase((9, 7, 5, 4, 2, 0), 0.2, rate),
         "title": phrase((5, 7, 9, 7, 10, 9, 7, 5, 4, 5), 0.16, rate),
@@ -131,8 +142,14 @@ class Audio:
         except Exception:      # no audio device: play silently
             self.sounds, self._channel = {}, None
 
-    def music(self, track: str | None) -> None:
-        """Play a music style on a loop (crossfading from the last), or ``None`` to fade out."""
+    def prepare(self, *tracks: str) -> None:
+        """Compose music ahead of time, so it starts the moment it is asked for."""
+        if self._channel is not None:
+            for name in tracks:
+                self._track(name)
+
+    def music(self, track: str | None, at_once: bool = False) -> None:
+        """Play a music style on a loop (crossfading from the last unless ``at_once``), or ``None`` to fade out."""
         self._wanted = track
         if self._channel is None:
             return
@@ -144,7 +161,8 @@ class Audio:
             channel.fadeout(self.fade_ms)  # type: ignore[attr-defined]
         else:
             channel.fadeout(self.fade_ms // 2)  # type: ignore[attr-defined]
-            channel.play(self._track(want), loops=-1, fade_ms=self.fade_ms)  # type: ignore[attr-defined]
+            # type: ignore[attr-defined]
+            channel.play(self._track(want), loops=-1, fade_ms=0 if at_once else self.fade_ms)
         self._playing = want
 
     def toggle_music(self) -> None:

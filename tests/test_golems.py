@@ -38,15 +38,15 @@ def test_a_golem_leaps_up_to_mei_lees_floor() -> None:
     assert golem.body.y == g.state.player.body.y           # up on the platform with her
 
 
-def test_a_golem_landing_throws_mei_lee_down_without_costing_a_life() -> None:
+def test_a_golem_landing_throws_mei_lee_down_without_a_blow() -> None:
     g = game(room("a", [".....P..g", FLOOR]), overrides=(*GOLEM_NOW, *NO_BARRELS))
     golem = golem_of(g)
     golem.body.x, golem.body.y, golem.body.vy, golem.body.grounded = 80.0, 120.0, 0.0, False
     golem.mode, golem.cooldown = Mode.AIR, 9.0
-    lives = g.state.lives
+    blows = g.state.blows
     events = run(g, Controls(), 0.4)
     assert "quake" in events and "stumble" in events
-    assert g.state.player.mode is Mode.DOWN and g.state.lives == lives
+    assert g.state.player.mode is Mode.DOWN and g.state.blows == blows
     assert g.state.shake > 0
 
 
@@ -73,7 +73,7 @@ def test_a_golem_rolls_a_barrel_that_knocks_mei_lee_down() -> None:
     g = game(room("a", [".....P....................g", FLOOR]), overrides=GOLEM_NOW)
     golem = golem_of(g)
     golem.barrel_timer = 0.0
-    lives = g.state.lives
+    blows = g.state.blows
     events = []
     for _ in range(round(4 / STEP)):
         g.update(Controls(), STEP)
@@ -81,14 +81,14 @@ def test_a_golem_rolls_a_barrel_that_knocks_mei_lee_down() -> None:
         if "hurt" in g.state.events:
             break
     assert "roll" in events and "barrel" in events
-    assert g.state.lives == lives - 1
+    assert g.state.blows == blows + 1
 
 
 def test_a_golems_barrel_can_be_jumped() -> None:
     g = game(room("a", [".....P....................g", FLOOR]), overrides=GOLEM_NOW)
     golem = golem_of(g)
     golem.barrel_timer = 0.0
-    lives = g.state.lives
+    blows = g.state.blows
     while not g.state.barrels:
         g.update(Controls(), STEP)
     barrel = g.state.barrels[0]
@@ -96,7 +96,7 @@ def test_a_golems_barrel_can_be_jumped() -> None:
         g.update(Controls(), STEP)
     g.update(Controls(up=True), STEP)
     run(g, Controls(), 0.6)
-    assert g.state.lives == lives
+    assert g.state.blows == blows
 
 
 def test_kicking_a_golems_barrel_sends_it_back_to_bowl_the_golem_over() -> None:

@@ -10,7 +10,9 @@ finished when every seal is reachable and Mei Lee can reach the Warden.
 
 It also plays a jump over every spike pit up to :data:`JUMPABLE` tiles wide,
 from each side with room to run up, with the game's own rules: a ceiling too
-low to jump under makes a pit that cannot be crossed (:func:`unjumpable`)::
+low to jump under makes a pit that cannot be crossed (:func:`unjumpable`).
+Spikes and sliding blades where a ceiling is too low for a full jump are
+listed too (:func:`cramped`): they do not belong there::
 
     python -m MeiLee.levelcheck
 """
@@ -22,8 +24,8 @@ from dataclasses import dataclass, field
 
 from .config import load_config
 from .level import COLUMNS, FLOOR, PROPS, ROWS, SOLID, TILE, Marker, Room, Tile, load_rooms, start_room
-from .physics import supports
-from .world import Controls, Game, Mode, RoomView
+from .physics import headroom, supports
+from .world import Controls, Game, Mode, RoomView, jump_rows
 
 BODY_ROWS = 4            # tiles a standing body occupies above its feet
 MAX_DROP = 11            # rows; a longer fall hurts
@@ -221,14 +223,14 @@ def _jump(rooms: dict[str, Room], key: str, row: int, first: int, last: int, dir
     start = first - RUN_UP if direction > 0 else last + RUN_UP
     g = Game(load_config(overrides=list(CALM)), rooms, start=(key, start, row))
     s, b = g.state, g.state.player.body
-    lives = s.lives
+    blows = s.blows
     edge = first * TILE - take_off if direction > 0 else (last + 1) * TILE + take_off
     run = Controls(left=direction < 0, right=direction > 0)
 
     def tick(controls: Controls) -> bool:
         g.update(controls, 1 / 50)
         s.reading = None                                  # no stopping to read on the way
-        return s.lives == lives and s.room == key
+        return s.blows == blows and s.room == key
 
     for _ in range(150):
         if (b.right >= edge) if direction > 0 else (b.left <= edge):
@@ -270,6 +272,38 @@ def unjumpable(rooms: dict[str, Room]) -> list[str]:
     return problems
 
 
+def cramped(rooms: dict[str, Room]) -> list[str]:
+    """Spikes and blades in places where a ceiling cuts Mei Lee's jump short.
+
+    A pit needs full headroom over its spikes and over the tile to either side (unless that is a
+    step up); a blade needs it where it starts (it turns back before low ceilings by itself).
+    """
+    cfg = load_config()
+    rows, clearance = jump_rows(cfg), cfg.hazards.blade_clearance
+    problems = []
+    for key, room in rooms.items():
+        view = RoomView(room, set(), set(), cleared=_props(room))
+        for row, first, last in spike_pits(room):
+            if any(_free(view, c, row) and not headroom(view, c, row, rows)
+                   for c in range(max(0, first - 1), min(COLUMNS - 1, last + 1) + 1)):
+                problems.append(f"{key}: the ceiling over the spikes at {first}-{last} on row {row} is too low to jump")
+        for col, row in room.positions(Marker.BLADE):
+            if not all(headroom(view, c, row, rows) for c in _blade_reach(view, col, row, clearance)):
+                problems.append(f"{key}: the ceiling over the blade at {col},{row} is too low to jump")
+    return problems
+
+
+def _blade_reach(view: RoomView, col: int, row: int, reach: int) -> list[int]:
+    """The columns of a blade's floor up to ``reach`` tiles from where it starts."""
+    out = [col]
+    for step in (-1, 1):
+        c = col + step
+        while 0 <= c < COLUMNS and abs(c - col) <= reach and _free(view, c, row) and supports(view, c, row + 1):
+            out.append(c)
+            c += step
+    return out
+
+
 def main() -> int:
     rooms = load_rooms()
     report = check(rooms)
@@ -280,8 +314,10 @@ def main() -> int:
     print("Warden reachable:", report.warden_reached)
     pits = unjumpable(rooms)
     print("\n".join(pits) if pits else "every spike pit can be jumped")
+    low = cramped(rooms)
+    print("\n".join(low) if low else "no spikes or blades under a low ceiling")
     print("finishable" if report.finishable else "NOT finishable")
-    return 0 if report.finishable and not pits else 1
+    return 0 if report.finishable and not pits and not low else 1
 
 
 if __name__ == "__main__":

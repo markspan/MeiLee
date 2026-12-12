@@ -68,6 +68,8 @@ class BackdropConfig:
     snow_speed: float = param(14.0, "Falling speed of snowflakes.", "px/s")
     shooting_star_every: float = param(12.0, "Time between shooting stars on clear nights; 0 for none.", "s")
     motes: int = param(36, "Glowing specks drifting in each cave or temple hall.", "motes")
+    steam_rise: float = param(9.0, "How fast steam and incense smoke rise in caves and halls.", "px/s")
+    sparks: int = param(26, "Sparks in the air over each fire or stream of molten metal.", "sparks")
     waterfall_speed: float = param(60.0, "How fast streaks run down a waterfall backdrop.", "px/s")
     glints: float = param(0.003, "Glints on a backdrop's lakes, rivers and paddies, per square unit of water.",
                           "1/unit^2")
@@ -78,7 +80,8 @@ class GameConfig:
     """The run as a whole."""
 
     start_room: str = param("", "Room to start in (empty: the room holding the start marker).")
-    lives: int = param(400, "Lives at the start.", "lives")
+    lives: int = param(10, "Lives at the start; after the last one the game is over.", "lives")
+    blows_per_life: int = param(10, "Blows that cost Mei Lee a life and send her back to where she started.", "blows")
     extra_life_every: int = param(5000, "Points between extra lives.", "points")
     game_over_time: float = param(3.0, "How long GAME OVER shows before the title returns.", "s")
     victory_delay: float = param(2.0, "Pause between the Dragon Warden's defeat and the ending.", "s")
@@ -98,7 +101,7 @@ class PlayerConfig:
     gravity: float = param(720.0, "Downward acceleration.", "px/s^2")
     max_fall: float = param(300.0, "Terminal falling speed.", "px/s")
     climb_speed: float = param(48.0, "Climbing speed on ladders and vines.", "px/s")
-    hurt_fall: float = param(96.0, "Falls longer than this cost a life.", "px")
+    hurt_fall: float = param(96.0, "Falls longer than this count as a blow.", "px")
     step_off_snap: float = param(3.0, "How close to a floor level Mei Lee can step off a ladder.", "px")
 
 
@@ -144,7 +147,7 @@ class EnemyConfig:
     golem_leap_every: float = param(2.5, "Time between a Golem's leaps.", "s")
     golem_crouch: float = param(0.4, "Time a Golem crouches before it leaps.", "s")
     quake_reach: int = param(48, "A Golem landing near Mei Lee on the same floor throws her off her feet.", "px")
-    quake_stun: float = param(0.6, "How long a Golem's landing keeps Mei Lee down (it costs no life).", "s")
+    quake_stun: float = param(0.6, "How long a Golem's landing keeps Mei Lee down (it is no blow).", "s")
     golem_barrel_every: float = param(4.0, "Time between barrels a Golem rolls at Mei Lee; 0 for none.", "s")
     golem_heave: float = param(0.6, "Time a Golem holds a barrel overhead before it rolls it.", "s")
     golem_barrel_speed: float = param(95.0, "Rolling speed of a Golem's barrel.", "px/s")
@@ -168,6 +171,8 @@ class EnemyConfig:
     chariot_hp: int = param(8, "Damage that wrecks the war chariot.", "hits")
     chariot_speed: float = param(72.0, "War chariot speed: jump it or get off the floor.", "px/s")
     chariot_entry: float = param(3.0, "Time after reaching the summit before the chariot charges in.", "s")
+    chariot_call: float = param(0.25, "The chariot comes to the Warden's aid, from whichever room it is in, when the "
+                                      "Warden has less than this part of its strength left; 0 for never.", "0-1")
     chariot_shoot_every: float = param(2.0, "Time between the chariot archer's bolts.", "s")
     bolt_speed: float = param(170.0, "Speed of a crossbow bolt (it flies at chest height: duck).", "px/s")
     hop_jump: float = param(200.0, "Upward speed of a foe's hop over a crate, barrel, step or gap "
@@ -191,6 +196,8 @@ class HazardConfig:
     vent_active: float = param(1.2, "Part of the cycle the flame burns.", "s")
     vent_height: int = param(3, "Height of a flame.", "tiles")
     blade_speed: float = param(50.0, "Speed of the sliding blades.", "px/s")
+    blade_clearance: int = param(3, "A blade turns back this far before a ceiling too low to jump under (a doorway), "
+                                    "so there is always room to jump it.", "tiles")
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +231,20 @@ class ScoreConfig:
     coins: int = param(200, "Points for a string of coins.", "points")
     book: int = param(250, "Points for reading a page of the chronicle.", "points")
     treasure_spare: int = param(300, "Points for a charm found while carrying the most there are.", "points")
+
+
+@dataclass(frozen=True, slots=True)
+class EndingConfig:
+    """The ending: the great seal made whole, and the valley coming back to life."""
+
+    shards: int = param(42, "Shards of jade that fly together into the great seal (one for every hall).", "shards")
+    gather_time: float = param(10.0, "From the start until the last shard is in place.", "s")
+    dawn_time: float = param(6.0, "The whole seal shining over the summit while the day breaks.", "s")
+    grey_time: float = param(1.6, "How long the village lies grey before the seal's light reaches it.", "s")
+    sweep_time: float = param(3.0, "The light's way across the village.", "s")
+    morning_time: float = param(15.0, "The village by day, until the evening falls.", "s")
+    dusk_time: float = param(4.0, "How long the evening takes to fall.", "s")
+    firework_every: float = param(0.8, "Time between fireworks on the festival night; 0 for none.", "s")
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,6 +288,7 @@ class Config:
     hazards: HazardConfig = section(HazardConfig)
     items: ItemConfig = section(ItemConfig)
     score: ScoreConfig = section(ScoreConfig)
+    ending: EndingConfig = section(EndingConfig)
     audio: AudioConfig = section(AudioConfig)
     controls: ControlsConfig = section(ControlsConfig)
 

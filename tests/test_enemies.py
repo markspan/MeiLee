@@ -82,15 +82,15 @@ def test_leaving_a_room_sends_its_enemies_away() -> None:
 
 def test_a_terracotta_archer_shoots_bolts_that_a_duck_avoids() -> None:
     standing = game(room("a", [".....P..............t", FLOOR]), overrides=("enemies.archer_entry=0",))
-    lives = standing.state.lives
+    blows = standing.state.blows
     run(standing, Controls(), 3.0)
     assert any(e.kind is Kind.ARCHER for e in standing.state.enemies)
-    assert standing.state.lives < lives or standing.state.player.mode is Mode.DOWN
+    assert standing.state.blows > blows or standing.state.player.mode is Mode.DOWN
 
     ducking = game(room("a", [".....P..............t", FLOOR]), overrides=("enemies.archer_entry=0",))
-    lives = ducking.state.lives
+    blows = ducking.state.blows
     run(ducking, Controls(down=True), 3.0)
-    assert ducking.state.lives == lives and ducking.state.player.mode is not Mode.DOWN
+    assert ducking.state.blows == blows and ducking.state.player.mode is not Mode.DOWN
 
 
 def test_the_war_chariot_races_wall_to_wall_and_tramples() -> None:
@@ -99,10 +99,10 @@ def test_the_war_chariot_races_wall_to_wall_and_tramples() -> None:
     g = game(room("a", rows), overrides=("enemies.chariot_entry=0", "enemies.chariot_shoot_every=999"))
     run(g, Controls(), 0.1)
     chariot = next(e for e in g.state.enemies if e.kind is Kind.CHARIOT)
-    lives, x0 = g.state.lives, chariot.body.x
+    blows, x0 = g.state.blows, chariot.body.x
     run(g, Controls(down=True), 0.5)
     assert chariot.body.x != x0
-    assert g.state.lives < lives or g.state.player.mode is Mode.DOWN     # run over while ducking
+    assert g.state.blows > blows or g.state.player.mode is Mode.DOWN     # run over while ducking
     seen = set()
     for _ in range(300):
         run(g, Controls(), STEP)
@@ -118,13 +118,13 @@ def test_a_jump_always_clears_a_rolling_barrel_or_the_chariot() -> None:
     run(g, Controls(), 0.1)
     chariot = next(e for e in g.state.enemies if e.kind is Kind.CHARIOT)
     chariot.body.facing, chariot.throw_timer = -1, 999.0          # no bolts: this is about trampling
-    lives = g.state.lives
+    blows = g.state.blows
     p = g.state.player.body
     for _ in range(400):                                        # jump each time it comes close
         near = abs(chariot.body.x - p.x) < chariot.body.half_width + 14
         run(g, Controls(up=near and g.state.player.mode is not M.AIR), STEP)
         run(g, Controls(), STEP)
-    assert g.state.lives == lives and g.state.player.mode is not M.DOWN
+    assert g.state.blows == blows and g.state.player.mode is not M.DOWN
 
 
 # ------------------------------------------------------------ resourceful foes

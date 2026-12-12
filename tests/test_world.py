@@ -74,9 +74,9 @@ def test_flame_vents_burn_part_of_the_time_and_hurt() -> None:
     assert g.vent_burning(9) == ((9 % 3) * hz.vent_period / 3 % hz.vent_period < hz.vent_active)
     burning = sum(g.vent_burning(9) for _ in range(150) if g.update(Controls(), STEP) is None)
     assert 0 < burning < 150
-    lives = g.state.lives
+    blows = g.state.blows
     run(g, Controls(right=True), 4.0)
-    assert g.state.lives < lives
+    assert g.state.blows > blows
 
 
 def test_blades_slide_between_walls_and_hurt() -> None:
@@ -89,9 +89,9 @@ def test_blades_slide_between_walls_and_hurt() -> None:
     assert min(xs) >= TILE and max(xs) <= 14 * TILE
     assert max(xs) - min(xs) > 60
     g = game(room("a", ["....P..b........#", FLOOR]))
-    lives = g.state.lives
+    blows = g.state.blows
     run(g, Controls(), 4.0)
-    assert g.state.lives == lives - 1
+    assert g.state.blows == blows + 1
 
 
 def test_spikes_knock_enemies_down_without_points() -> None:
@@ -130,11 +130,11 @@ def test_a_high_disc_passes_over_a_ducking_mei() -> None:
     run(g, Controls(), 1.2)
     warden = g.state.enemies[0]
     warden.throw_timer = 0.0
-    lives = g.state.lives
+    blows = g.state.blows
     for _ in range(200):
         g.update(Controls(down=True), STEP)
         warden.throw_timer = 100.0
-    assert g.state.lives == lives
+    assert g.state.blows == blows
 
 
 def test_beating_the_warden_wins_the_game() -> None:

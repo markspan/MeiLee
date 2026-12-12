@@ -68,6 +68,27 @@ game draws at 1280 x 800 and fits its window to the screen.
   `backdrop.glints`). A new vista is a painter in `vistas.VISTAS` and its name
   in `level.BACKDROPS`; a test paints every one in every open-air theme. In
   the editor T cycles the theme and F6, F7, F8 the bricks, grass and backdrop.
+* **Interiors** (`interiors.py`) are the inside counterpart of the vistas:
+  every cave and hall has a scene of its own, chosen with the same `backdrop`
+  setting. Caves and ice caves: `crystal-cave`, `sunken-lake`, `hot-springs`,
+  `quarry-works`, `smelter`, `frozen-fall`. Temple halls: `scroll-library`,
+  `sealed-archive`, `kitchen`, `founders-shrine`, `great-bell`, `granary`,
+  `sleeping-quarters`, `bath-hall`, `moon-windows`, `quiet-cells`,
+  `audience-hall`, `incense-hall`, `weapon-hall`. A painter draws with a
+  `Brush` that measures in units, pushes the scene back with `Brush.veil`, and
+  returns an `Interior` saying where lamps flicker, steam and sparks rise and
+  water or metal runs; `ambience` moves them. Do not paint ladders, bright
+  flames near the floor or anything else a player could take for the real
+  thing. A new scene is a painter in `CAVES` or `HALLS` and its name in
+  `level.CAVE_BACKDROPS` or `level.HALL_BACKDROPS`. `mountains`, the default,
+  gives a plain cave or hall.
+* **The ending** (`ending.py`, `village.py`): 42 shards of jade, one for every
+  hall, lock into the great seal, the day breaks, and the seal's light brings
+  Mei Lee's village back to life; the evening ends in fireworks and the final
+  score. `Cues` holds the timing (the `[ending]` settings) and names the
+  sounds that are due; every picture is a pure function of the time. The
+  villagers are ordinary rigged figures with a `FigureDrawer` of their own.
+  Fire skips to the next part.
 * **Figures** are rigged skeletons (`poses.py`) dressed in lit capsules,
   ellipses and polygons (`figures.py`) and rendered to pixel art
   (`raster.py`): rasterised above the final resolution, shaded, reduced to
@@ -117,6 +138,15 @@ edge she used, after the time it needs to walk to that edge
 three such rooms (`summit-west`, `summit`, `summit-east`): the Warden
 starts in the middle and the battle music plays in all three.
 
+When the Warden has less than a quarter of its strength left
+(`enemies.chariot_call`), the war chariot is called in from whichever of the
+three it is in, even if Mei Lee has never been there.
+
+Every `game.blows_per_life` blows cost Mei Lee one of her `game.lives` and put
+her back at the start marker (in a play-test, where the test began). The
+world stays as she left it: seals, gates, crates, score, and the summit's
+foes with their damage.
+
 Crates and barrels are props: solid tiles (Mei Lee can stand on them) until
 a blow smashes a crate or sends a barrel rolling, which the room remembers.
 They must stand on a floor and not right beside a ladder, and the
@@ -139,8 +169,11 @@ fit the grid, gates that can open, figures with room to stand).
 The level check also plays a jump over every spike pit up to four tiles
 wide, from each side with room to run up, with the game's own rules, and
 lists the pits that cannot be crossed: a ceiling too low to jump under, or a
-net beside the pit that Mei Lee grabs instead of jumping. The editor's F5
-runs both checks.
+net beside the pit that Mei Lee grabs instead of jumping. Spikes and blades
+need headroom for a full jump (seven free rows above the floor, shut gates
+counted as ceiling); it lists those that lack it, and they should go. Blades
+turn back by themselves a few tiles before a low doorway
+(`hazards.blade_clearance`). The editor's F5 runs all these checks.
 
 ## Code
 
@@ -158,14 +191,18 @@ MeiLee/
   palette.py    each theme's colours, and helpers to mix and shade them
   scenery.py    backdrops, tiles, seals, flames and blades for every theme, at any detail
   vistas.py     scenes standing close behind a room: temple, bamboo, waterfall, terraces, ...
-  ambience.py   what moves in the backdrops: clouds, birds, smoke, snow, stars, motes, water
+  interiors.py  scenes behind the caves and halls: crystals, a smelter, the library, the great bell, ...
+  ambience.py   what moves in the backdrops: clouds, birds, smoke, snow, water, lamps, steam, sparks
+  ending.py     the ending: the great seal made whole, the village, the festival
+  village.py    Mei Lee's village and its people, for the ending
   render.py     frames: playfield, status line, map, title and ending
   scroll.py     the title's hanging scroll and its drifting story
   script.py     the handwritten broad-pen script, every letter as pen strokes
   editor.py     the visual level editor
   audio.py      sound effects and jingles synthesised with numpy; plays the music
   music.py      music composed by code: pentatonic tunes per room theme, a
-                battle track for the summit, synthesised instruments, seamless loops
+                battle track for the summit, a quiet and a victorious one for the
+                ending, synthesised instruments, seamless loops
   levelcheck.py can the game be finished?
   config.py     every setting, TOML layering, generated documentation
   font.py       the game's 5x7 pixel font
@@ -213,16 +250,16 @@ how the game looks.
 ## Standalone programs
 
 The *Build executables* workflow (`.github/workflows/build.yml`) compiles
-the game with [Nuitka](https://nuitka.net) into programs that need no
-Python: `MeiLee-windows-x64.exe` (one file) and `MeiLee.app` for macOS on
-Apple chips (`arm64`) and Intel (`x64`), zipped. Start it from the Actions
-tab with *Run workflow* and download the programs from the run's page, or
-push a tag such as `v0.2.0` to attach them to a release for that tag. The
-programs are not code-signed.
+the game with [Nuitka](https://nuitka.net) into one Windows program that
+needs no Python: `MeiLee-windows-x64.exe`. Start it from the Actions tab with
+*Run workflow* and download the program from the run's page. For a release,
+set the version in `pyproject.toml` and push a tag with the same number, such
+as `v0.3.0`: the workflow attaches the program to a release for that tag. The
+program is not code-signed.
 
 `packaging/build.py` holds the Nuitka command, so a local build is the same
-as the workflow's. Windows needs Visual Studio's C++ tools, macOS the Xcode
-command line tools:
+as the workflow's; it can also build `MeiLee.app` on a Mac. Windows needs
+Visual Studio's C++ tools, macOS the Xcode command line tools:
 
 ```bash
 pip install nuitka zstandard numpy pygame-ce

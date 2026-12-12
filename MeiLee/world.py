@@ -9,8 +9,12 @@ moving or in the air. Jade seals open gates: a gate group opens once every
 room that unlocks it has given up all its seals. Crows climb after Mei Lee and
 swing high (duck under them). Golems are big and punch low; they leap up to
 her floor or drop down to it, shake the ground when they land, and roll
-barrels at her. The Warden on the summit throws discs, high and low in turn. Crates, barrels,
+barrels at her. The Warden on the summit throws discs, high and low in turn, and
+the war chariot comes to its aid when it weakens. Crates, barrels,
 books and treasures are described in :mod:`MeiLee.items`.
+
+Every ``game.blows_per_life`` blows cost Mei Lee a life and put her back where
+she began; what she has gathered and opened stays so. The last life ends the game.
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ from .physics import (
     climb,
     fits,
     floor_beside,
+    headroom,
     is_solid,
     ladder_below,
     ladder_overlaps,
@@ -116,6 +121,12 @@ HOPPERS = frozenset({Kind.CROW, Kind.ARCHER, Kind.WARDEN})  # foes that hop obst
 HOP_LOOKAHEAD = 1.5            # how long a planned hop is played out before giving up (s)
 HOP_STEP = 1 / 50              # time step of that play-out (s): the game's own
 BARREL_RANGE = 56.0            # a Golem rolls barrels at Mei Lee only when she is further away than this (px)
+
+
+def jump_rows(cfg: Config) -> int:
+    """Free rows a full standing jump needs above the floor: her own height and the rise."""
+    p = cfg.player
+    return math.ceil((p.height + p.jump_speed ** 2 / (2 * p.gravity)) / TILE)
 
 
 class RoomView:
@@ -247,6 +258,7 @@ class GameState:
     player: Player
     lives: int
     next_life: int
+    blows: int = 0                      # taken in this life
     score: int = 0
     phase: Phase = Phase.PLAYING
     phase_timer: float = 0.0
@@ -293,15 +305,19 @@ class Game:
             key, col, row = cfg.game.start_room, *self._entry_point(rooms[cfg.game.start_room])
         else:
             key, col, row = start_room(rooms)
-        p = cfg.player
-        body = Body(ladder_x(col), float((row + 1) * TILE), p.width / 2, float(p.height), grounded=True)
-        body.apex = body.y
-        self.state = GameState(key, Player(body), cfg.game.lives, cfg.game.extra_life_every,
+        self.start = key, col, row                         # where she begins, and begins again after dying
+        self.jump_rows = jump_rows(cfg)
+        self.state = GameState(key, Player(self._start_body()), cfg.game.lives, cfg.game.extra_life_every,
                                collected={k: set() for k in rooms}, cleared={k: set() for k in rooms},
                                read={k: set() for k in rooms},
                                treasures={k: self._placed_treasures(r) for k, r in rooms.items()})
         self._ident = 0
         self._enter_room()
+
+    def _start_body(self) -> Body:
+        _, col, row = self.start
+        p, y = self.cfg.player, float((row + 1) * TILE)
+        return Body(ladder_x(col), y, p.width / 2, float(p.height), grounded=True, apex=y)
 
     @staticmethod
     def _placed_treasures(room: Room) -> list[Treasure]:
@@ -327,6 +343,14 @@ class Game:
     def seals_left(self, key: str | None = None) -> int:
         key = key or self.state.room
         return len(self.seals[key] - self.state.collected[key])
+
+    def blows_left(self) -> int:
+        """Blows Mei Lee can still take in this life."""
+        return max(0, self.cfg.game.blows_per_life - self.state.blows)
+
+    def dying(self) -> bool:
+        """Mei Lee has taken the last blow of this life (and lies there for a moment yet)."""
+        return not self.blows_left() and not self.state.warden_defeated
 
     def vent_burning(self, column: int) -> bool:
         hz = self.cfg.hazards
@@ -612,8 +636,11 @@ class Game:
             s.bursts.append(Burst("charm", b.x, b.y - b.height / 2, s.time))
             s.events += ["charm", cause]
             return
-        s.lives -= 1
+        s.blows += 1
         s.events += ["hurt", cause]
+        if self.dying():
+            s.lives -= 1
+            s.events.append("death")
         self._set_height(self.cfg.player.height)
         direction = (1 if b.x >= source_x else -1) if source_x is not None else -b.facing
         p.mode, p.timer, p.anim = Mode.DOWN, cb.down_time, 0.0
@@ -629,12 +656,25 @@ class Game:
         b.vx *= max(0.0, 1.0 - FRICTION * dt)
         self._physics(b, dt)
         if p.timer <= 0 and b.grounded:
-            if s.lives <= 0:
-                s.phase, s.phase_timer = Phase.GAME_OVER, 0.0
-                s.events.append("game over")
+            if self.dying():
+                if s.lives <= 0:
+                    s.phase, s.phase_timer = Phase.GAME_OVER, 0.0
+                    s.events.append("game over")
+                else:
+                    self._begin_again()
                 return
             p.mode, b.vx = Mode.STAND, 0.0
             p.invulnerable = self.cfg.combat.invulnerable_time
+
+    def _begin_again(self) -> None:
+        """A new life, back where Mei Lee began. Seals, gates, score and treasures stay as they are."""
+        s = self.state
+        self._leave_room("", self.start[0])                # rooms that keep their foes keep them; nobody follows
+        s.blows, s.room = 0, self.start[0]
+        s.player = Player(self._start_body(), invulnerable=self.cfg.combat.invulnerable_time,
+                          fire_held=s.player.fire_held, up_held=s.player.up_held)
+        s.events.append("room")
+        self._enter_room()
 
     # ------------------------------------------------------------- scoring
     def _add_score(self, points: int) -> None:
@@ -833,10 +873,20 @@ class Game:
             lead = math.floor((nx + math.copysign(BLADE_HALF, blade.vx)) / TILE)
             row = math.floor(blade.y / TILE)
             if (is_solid(self.enemy_view, lead, row) or not supports(self.enemy_view, lead, row + 1)
-                    or not BLADE_HALF <= nx <= FIELD_W - BLADE_HALF):
+                    or not BLADE_HALF <= nx <= FIELD_W - BLADE_HALF
+                    or self._low_ahead(lead, row, 1 if blade.vx > 0 else -1)):
                 blade.vx = -blade.vx
             else:
                 blade.x = nx
+
+    def _low_ahead(self, col: int, row: int, direction: int) -> bool:
+        """A ceiling too low to jump under on the blade's way, within ``hazards.blade_clearance`` tiles."""
+        for c in range(col, col + direction * (self.cfg.hazards.blade_clearance + 1), direction):
+            if not 0 <= c < COLUMNS or is_solid(self.enemy_view, c, row) or not supports(self.enemy_view, c, row + 1):
+                return False                               # its way ends here, under an open sky
+            if not headroom(self.view, c, row, self.jump_rows):
+                return True
+        return False
 
     # ------------------------------------------------------------- enemies
     def _spawn_enemies(self) -> None:
@@ -846,20 +896,23 @@ class Game:
             s.pending.remove((kind, col, row, _))
             if kind is Kind.WARDEN and s.warden_defeated:
                 continue
-            hw, height = SIZES[kind]
-            self._ident += 1
-            body = Body(ladder_x(col), float((row + 1) * TILE), hw, height, grounded=True)
-            body.apex = body.y
-            body.facing = 1 if s.player.body.x >= body.x else -1
-            enemy = Enemy(self._ident, kind, body, self._max_hp(kind))
-            enemy.throw_timer = (self.cfg.enemies.archer_shoot_every / 2 if kind in (Kind.ARCHER, Kind.CHARIOT)
-                                 else self.cfg.enemies.warden_throw_every)
-            enemy.barrel_timer = self.cfg.enemies.golem_barrel_every / 2 if kind is Kind.GOLEM else 0.0
-            enemy.leap_timer = self.cfg.enemies.golem_leap_every / 2
-            if kind is Kind.GOLEM and self.cfg.enemies.golem_statues:
-                enemy.mode = Mode.STATUE
-            s.enemies.append(enemy)
+            s.enemies.append(self._new_enemy(kind, col, row))
             s.events.append("enemy")
+
+    def _new_enemy(self, kind: Kind, col: int, row: int) -> Enemy:
+        hw, height = SIZES[kind]
+        self._ident += 1
+        body = Body(ladder_x(col), float((row + 1) * TILE), hw, height, grounded=True)
+        body.apex = body.y
+        body.facing = 1 if self.state.player.body.x >= body.x else -1
+        enemy = Enemy(self._ident, kind, body, self._max_hp(kind))
+        enemy.throw_timer = (self.cfg.enemies.archer_shoot_every / 2 if kind in (Kind.ARCHER, Kind.CHARIOT)
+                             else self.cfg.enemies.warden_throw_every)
+        enemy.barrel_timer = self.cfg.enemies.golem_barrel_every / 2 if kind is Kind.GOLEM else 0.0
+        enemy.leap_timer = self.cfg.enemies.golem_leap_every / 2
+        if kind is Kind.GOLEM and self.cfg.enemies.golem_statues:
+            enemy.mode = Mode.STATUE
+        return enemy
 
     def _max_hp(self, kind: Kind) -> int:
         e = self.cfg.enemies
@@ -875,6 +928,8 @@ class Game:
             s.events.append("hit")
             enemy.mode, enemy.timer = Mode.STAGGER, ec.stagger_time
             enemy.body.vx = direction * self.cfg.combat.knockback
+            if enemy.kind is Kind.WARDEN and enemy.hp < ec.chariot_call * ec.warden_hp:
+                self._call_chariot()
             return
         s.events.append("knockdown")
         enemy.body.vx = 0.0
@@ -1161,7 +1216,7 @@ class Game:
             self._stumble_player(b.x)
 
     def _stumble_player(self, source_x: float) -> None:
-        """Thrown off her feet for a moment, without losing a life."""
+        """Thrown off her feet for a moment; this does not count as a blow."""
         p, b = self.state.player, self.state.player.body
         self._set_height(self.cfg.player.height)
         p.mode, p.timer, p.anim = Mode.DOWN, self.cfg.enemies.quake_stun, 0.0
@@ -1356,7 +1411,7 @@ class Game:
         self.enemy_view = RoomView(self.room, s.collected[s.room], s.open_groups, sealed=True, cleared=cleared)
 
     def _enter_room(self) -> None:
-        s, e = self.state, self.cfg.enemies
+        s = self.state
         s.visited.add(s.room)
         s.room_time = 0.0
         kept = s.kept.pop(s.room, None) if self.room.persist else None
@@ -1368,13 +1423,17 @@ class Game:
         room = self.room
         s.blades = [Blade(ladder_x(c), r * TILE + TILE / 2, self.cfg.hazards.blade_speed)
                     for c, r in room.positions(Marker.BLADE)]
-        delays = {Kind.CROW: e.crow_entry, Kind.GOLEM: 0.0, Kind.WARDEN: WARDEN_ENTRY,   # Golems wait as statues
-                  Kind.ARCHER: e.archer_entry, Kind.CHARIOT: e.chariot_entry}
         if kept is not None:                            # back in a room that kept its foes
             s.enemies, s.pending = kept.enemies, kept.pending
         else:
-            s.pending = [(MARKER_KIND[m], c, r, delays[MARKER_KIND[m]]) for m, c, r in room.markers
-                         if m in MARKER_KIND]
+            s.pending = self._first_foes(room)
+
+    def _first_foes(self, room: Room) -> list[Pending]:
+        """The foes of a room Mei Lee has not met yet, and how long after she comes in they appear."""
+        e = self.cfg.enemies
+        delays = {Kind.CROW: e.crow_entry, Kind.GOLEM: 0.0, Kind.WARDEN: WARDEN_ENTRY,   # Golems wait as statues
+                  Kind.ARCHER: e.archer_entry, Kind.CHARIOT: e.chariot_entry}
+        return [(MARKER_KIND[m], c, r, delays[MARKER_KIND[m]]) for m, c, r in room.markers if m in MARKER_KIND]
 
     # ------------------------------------------------- rooms that keep their foes
     def _leave_room(self, side: str, target: str) -> None:
@@ -1395,6 +1454,24 @@ class Game:
                                e.body.half_width + 1.0 if side == "right" else FIELD_W - e.body.half_width - 1.0)
                       for e in going]
         s.enemies = []
+
+    def _call_chariot(self) -> None:
+        """The weakened Warden's war chariot charges in from the room of this group it is in, met before or not."""
+        s = self.state
+        group = realm(self.rooms, s.room)
+        for side in ("right", "left"):
+            key = self.room.exits.get(side)
+            while key in group and key != s.room:
+                kept = s.kept.setdefault(key, Kept([], self._first_foes(self.rooms[key])))
+                chariots = [e for e in kept.enemies if e.kind is Kind.CHARIOT]
+                chariots += [self._new_enemy(k, c, r) for k, c, r, _ in kept.pending if k is Kind.CHARIOT]
+                kept.enemies = [e for e in kept.enemies if e.kind is not Kind.CHARIOT]
+                kept.pending = [entry for entry in kept.pending if entry[0] is not Kind.CHARIOT]
+                for e in chariots:
+                    edge = e.body.half_width + 1.0
+                    s.arriving.append(Follower(e, s.room_time + self.cfg.enemies.follow_delay,
+                                               FIELD_W - edge if side == "right" else edge))
+                key = self.rooms[key].exits.get(side)
 
     def _follow_time(self, enemy: Enemy, exit_x: float) -> float:
         """How long ``enemy`` takes to reach the edge Mei Lee left by (getting up first if it is down)."""

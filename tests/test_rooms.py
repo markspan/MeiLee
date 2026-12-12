@@ -5,10 +5,10 @@ from __future__ import annotations
 from helpers import STEP, room, rooms, run
 
 from MeiLee.config import load_config
-from MeiLee.level import TILE, load_rooms
-from MeiLee.levelcheck import unjumpable
-from MeiLee.physics import ladder_x
-from MeiLee.world import Controls, Game, Mode
+from MeiLee.level import TILE, Marker, Room, Tile, load_rooms
+from MeiLee.levelcheck import cramped, unjumpable
+from MeiLee.physics import fits, headroom, ladder_x, on_ground
+from MeiLee.world import Blade, Controls, Game, Mode
 
 CALM = ("enemies.crow_entry=999", "enemies.golem_wake_range=-1")
 
@@ -57,17 +57,17 @@ def test_the_mountain_gate_can_be_cleared_by_hand() -> None:
     walk_to(g, 228)                      # the seal on the high platform
     assert g.seals_left() == 0
     assert "A" in g.state.open_groups
-    assert g.state.lives == load_config().game.lives
+    assert g.state.blows == 0
 
 
 def test_the_spike_pits_can_be_jumped() -> None:
     for key, spikes_from in (("grove", 15), ("falls", 10)):
         g = start(key)
-        b, lives = g.state.player.body, g.state.lives
+        b, blows = g.state.player.body, g.state.blows
         walk_to(g, spikes_from * TILE - 12)
         run(g, Controls(right=True), 0.06)
         leap(g, 1, 0.7)
-        assert g.state.lives == lives, key
+        assert g.state.blows == blows, key
         assert b.left > (spikes_from + 3) * TILE, room
 
 
@@ -90,7 +90,6 @@ def test_random_play_keeps_everyone_inside_the_rooms() -> None:
     import random
 
     from MeiLee.level import FIELD_H, FIELD_W
-    from MeiLee.physics import fits
 
     rooms = load_rooms()
     for key in rooms:
@@ -120,3 +119,74 @@ def test_a_ceiling_too_low_to_jump_under_is_reported() -> None:
     high = ["P"] + ["." * 40] * 6 + ["..........^^...........", "#" * 40]
     assert len(unjumpable(rooms(room("a", low)))) == 2
     assert unjumpable(rooms(room("a", high))) == []
+
+
+def test_no_spikes_or_blades_where_a_ceiling_stops_the_jump() -> None:
+    assert cramped(load_rooms()) == []
+
+
+def test_spikes_and_blades_under_a_low_ceiling_are_reported() -> None:
+    def hall(height: int, floor: str) -> dict[str, Room]:
+        return rooms(room("a", ["P" + "." * 39, "#" * 40, *["." * 40] * (height - 1), floor, "#" * 40]))
+    for floor in ("..........b", "..........^^"):
+        assert len(cramped(hall(6, floor))) == 1, floor
+        assert cramped(hall(7, floor)) == [], floor
+
+
+def test_a_blade_turns_back_before_a_low_doorway() -> None:
+    lintel = ["#" * 40] + ["#" + "." * 38 + "#"] * 6 + ["." * 40] * 3
+    g = Game(load_config(), rooms(room("a", [*lintel, "......P......b", "#" * 40], left="b", right="c"),
+                                  room("b", ["", "#" * 40], right="a"), room("c", ["", "#" * 40], left="a")))
+    blade, xs = g.state.blades[0], []
+    for _ in range(1500):
+        g._update_blades(STEP)
+        xs.append(blade.x)
+    clear = g.cfg.hazards.blade_clearance * TILE
+    assert TILE + clear <= min(xs) < TILE + clear + 8            # room to stand and jump inside both doors
+    assert 39 * TILE - clear - 8 < max(xs) <= 39 * TILE - clear
+
+
+def test_every_blade_can_be_jumped_wherever_it_slides() -> None:
+    real, tried = load_rooms(), 0
+    cfg = load_config(overrides=[*CALM, "enemies.archer_entry=999"])
+    for key, r in real.items():
+        for i in range(len(r.positions(Marker.BLADE))):
+            g = Game(cfg, real, start=(key, *Game._entry_point(r)))
+            track = []
+            for _ in range(1500):
+                g._update_blades(STEP)
+                track.append(g.state.blades[i].x)
+            feet = g.state.blades[i].y + TILE / 2
+            for x in range(round(min(track)) + 24, round(max(track)) - 24, 2 * TILE):   # it passes her here
+                col, row = x // TILE, round(feet / TILE) - 1
+                assert headroom(g.view, col, row, g.jump_rows), (key, col, row)
+                if Tile.LADDER in {r.tile(col, rr) for rr in range(row - 3, row + 1)}:
+                    continue                                     # up climbs here, out of its way
+                for side in (-1, 1):
+                    if min(track) <= x + side * 30 <= max(track):
+                        result = hop_blade(cfg, real, key, float(x), feet, side)
+                        assert result is not False, (key, x, side)
+                        tried += result is True
+    assert tried > 150
+
+
+def hop_blade(cfg, real: dict[str, Room], key: str, x: float, feet: float, side: int) -> bool | None:
+    """Jump straight up as a blade comes from ``side``; None when Mei Lee cannot stand there."""
+    for distance in (14, 17, 20):
+        g = Game(cfg, real, start=(key, *Game._entry_point(real[key])))
+        s, b = g.state, g.state.player.body
+        b.x, b.y, b.apex = x, feet, feet
+        if not fits(b, g.view) or not on_ground(b, g.view) or g._hazard_boxes(b):
+            return None
+        blade = Blade(x + side * 30, feet - TILE / 2, -side * cfg.hazards.blade_speed)
+        s.blades, jumped = [blade], False
+        while not s.blows and s.room_time < 1.5:
+            near = not jumped and abs(blade.x - b.x) <= distance
+            jumped |= near
+            g.update(Controls(up=near), STEP)
+            s.reading = None
+            if jumped and s.player.mode is Mode.STAND:
+                break
+        if not s.blows:
+            return True
+    return False

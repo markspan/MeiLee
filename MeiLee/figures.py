@@ -247,6 +247,12 @@ MEI_MOVES: dict[str, tuple[Rig, ...]] = {
         Rig(lean=-10, thigh=(72, -20), knee=(92, 40), shoulder=(46, -22), elbow=(62, 50), flow=80),
     ),
     "climb": CLIMB,
+    "raise": (                                                          # arms up to the great seal
+        Rig(lean=-3, head=-14, thigh=(8, -8), knee=(6, 4), shoulder=(196, 148), elbow=(14, 18), flow=14),
+        Rig(lean=-4, head=-16, thigh=(8, -8), knee=(6, 4), shoulder=(200, 152), elbow=(8, 12), flow=20, wave=1.6),
+        Rig(lean=-4, head=-16, thigh=(8, -8), knee=(6, 4), shoulder=(202, 154), elbow=(6, 10), flow=24, wave=3.1),
+        Rig(lean=-3, head=-14, thigh=(8, -8), knee=(6, 4), shoulder=(198, 150), elbow=(11, 15), flow=18, wave=4.7),
+    ),
     "hurt": (Rig(crouch=0.05, lean=-26, head=22, thigh=(-10, 20), knee=(20, 10), shoulder=(72, 112),
                  elbow=(50, 40), tilt=-10, flow=96, wave=2.0),),
     "down": (Rig(lean=0, head=-12, thigh=(22, 8), knee=(34, 14), foot=(30, 30), shoulder=(140, 100),
@@ -899,7 +905,7 @@ class Scaled:
     """A canvas seen through a uniform scale about the feet, so a figure can be drawn bigger."""
 
     def __init__(self, canvas: Canvas, k: float):
-        self.canvas, self.k = canvas, k
+        self.canvas, self.k, self.detail = canvas, k, canvas.detail
 
     def _at(self, p: Point) -> Point:
         return p[0] * self.k, p[1] * self.k - (self.k - 1) * SOLE   # the soles stay on the ground
@@ -957,8 +963,8 @@ CHARACTERS = {
 }
 
 
-def frame_count(style: str, name: str) -> int:
-    character = CHARACTERS[style]
+def frame_count(style: str, name: str, cast: dict[str, Character] | None = None) -> int:
+    character = (CHARACTERS if cast is None else cast)[style]
     return len(character.moves.get(name) or character.moves["stand"])
 
 
@@ -973,17 +979,19 @@ def crop(surface: pygame.Surface, anchor: tuple[int, int]) -> tuple[pygame.Surfa
 class FigureDrawer:
     """Renders figures on demand and keeps them."""
 
-    def __init__(self, detail: int = 1) -> None:
+    def __init__(self, detail: int = 1, cast: dict[str, Character] | None = None) -> None:
+        """``cast`` is who can be drawn: the game's characters unless told otherwise."""
         self.detail = detail
+        self.cast = CHARACTERS if cast is None else cast
         self._cache: dict[tuple[str, str, int, int, bool], tuple[pygame.Surface, tuple[int, int]]] = {}
-        self._pending = [(style, name, k) for style, c in CHARACTERS.items() for name, rigs in c.moves.items()
+        self._pending = [(style, name, k) for style, c in self.cast.items() for name, rigs in c.moves.items()
                          for k in range(len(rigs))]
         self._discs: list[tuple[pygame.Surface, tuple[int, int]]] = []
         self._bolts: list[tuple[pygame.Surface, tuple[int, int]]] = []
 
     def figure(self, style: str, pose: Pose, flash: bool = False) -> tuple[pygame.Surface, tuple[int, int]]:
         """The sprite for a pose and the pixel of its feet's centre."""
-        frame = pose.frame % frame_count(style, pose.name)
+        frame = pose.frame % frame_count(style, pose.name, self.cast)
         key = (style, pose.name, frame, pose.facing, flash)
         if key not in self._cache:
             if flash:
@@ -995,7 +1003,7 @@ class FigureDrawer:
                 surface = pygame.transform.flip(surface, True, False)
                 anchor = (surface.get_width() - anchor[0], anchor[1])
             else:
-                surface, anchor = CHARACTERS[style].render(pose.name, frame, self.detail)
+                surface, anchor = self.cast[style].render(pose.name, frame, self.detail)
             self._cache[key] = (surface, anchor)
         return self._cache[key]
 

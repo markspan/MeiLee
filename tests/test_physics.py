@@ -41,13 +41,13 @@ def test_jump_rises_about_three_tiles_and_lands() -> None:
 
 def test_running_jump_clears_three_spikes() -> None:
     g = game(room("a", [".....P........^^^", FLOOR]))
-    b, lives = g.state.player.body, g.state.lives
+    b, blows = g.state.player.body, g.state.blows
     jumped = False
     for _ in range(100):
         up = not jumped and b.right >= 14 * TILE - 6
         jumped |= up
         g.update(Controls(right=True, up=up), STEP)
-    assert g.state.lives == lives
+    assert g.state.blows == blows
     assert b.x > 17 * TILE + b.half_width
 
 
@@ -101,16 +101,16 @@ def test_stepping_off_a_ladder_onto_a_floor_beside_it() -> None:
     assert b.y == level and b.x > 90
 
 
-def test_long_fall_costs_a_life_short_one_does_not() -> None:
+def test_long_fall_is_a_blow_short_one_does_not() -> None:
     g = game(room("a", ["......P", "#########"] + ["."] * 13 + [FLOOR]))
-    lives = g.state.lives
+    blows = g.state.blows
     run(g, Controls(right=True), 0.6)
     run(g, Controls(), 1.5)
-    assert g.state.lives == lives - 1
+    assert g.state.blows == blows + 1
     g = game(room("a", ["......P", "#########", ".", ".", ".", FLOOR]))
     run(g, Controls(right=True), 0.6)
     run(g, Controls(), 1.0)
-    assert g.state.lives == lives
+    assert g.state.blows == blows
 
 
 def test_pressing_down_at_the_foot_of_a_ladder_keeps_mei_on_the_floor() -> None:

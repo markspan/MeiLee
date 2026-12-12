@@ -19,6 +19,7 @@ from dataclasses import dataclass
 import numpy as np
 import pygame
 
+from .interiors import CAVES, HALLS, Brush, Interior
 from .level import CLIMB_LOOKS, COLUMNS, ROWS, SOLID, TILE, Room, Tile
 from .palette import PALETTES, Colour, Palette, mix, shade
 from .vistas import VISTAS, Vista
@@ -82,6 +83,7 @@ class Layers:
     windows: tuple[pygame.Rect, ...] = ()                          # lit paper windows of a hall
     crystals: tuple[tuple[float, float], ...] = ()                 # glowing crystals in a cave
     vista: Vista | None = None                                     # a close backdrop's moving water
+    interior: Interior | None = None                               # what moves in an inside scene
 
     def still(self) -> pygame.Surface:
         """The layers flattened into one picture, the clouds where they start."""
@@ -113,7 +115,8 @@ def backdrop_layers(theme: str, w: int, h: int, seed: int, detail: int, volcano_
     ``volcano_chance`` is the chance that an open-air backdrop has a smoking
     volcano among its far mountains (the seed decides). ``backdrop`` adds a
     temple: ``"temple"`` far off on a peak, ``"great-temple"`` a large temple
-    complex standing close behind the room.
+    complex standing close behind the room. The names in
+    :mod:`MeiLee.interiors` paint whole scenes behind caves and halls.
     """
     p = PALETTES[theme]
     nrng = np.random.default_rng(seed)
@@ -146,6 +149,9 @@ def backdrop_layers(theme: str, w: int, h: int, seed: int, detail: int, volcano_
         volcano = random.Random(seed * 7 + 3)
         return _sky_layers(surface, p, rng, detail, volcano if volcano.random() < volcano_chance else None,
                            backdrop)
+    scenes = {"cave": CAVES, "hall": HALLS}[p.kind]
+    if backdrop in scenes:
+        return Layers(surface, interior=scenes[backdrop](Brush(surface, detail), p, rng))
     if p.kind == "cave":
         crystals = _crystal_spots(w, h, seed)
         _cave_scenery(surface, p, rng, detail, crystals)

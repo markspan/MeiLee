@@ -7,6 +7,11 @@ two motifs on a pentatonic mode, set as a 16-bar tune in four phrases
 arpeggios and percussion. :func:`render` plays the score with small
 additive instruments into a loop whose end wraps into its start, so it
 repeats without a seam. Everything is pure numpy and tested headless.
+
+Two styles belong to the ending (:mod:`MeiLee.ending`): ``homecoming`` while
+the shards of the great seal gather, and ``victory``, which opens on a rising
+call of its own (``Style.opening``) and is ``grand``: a second horn under the
+first, strings, bells, and a drum roll into every phrase.
 """
 
 from __future__ import annotations
@@ -36,10 +41,13 @@ class Style:
     mode: str
     root: float                     # Hz of the mode's root in the melody's octave
     tempo: float                    # beats per minute
-    lead: str                       # "flute" or "zither"
+    lead: str                       # "flute", "zither" or "horn"
     drums: str                      # a 16-step pattern: "B" drum, "w" woodblock, "." rest
     busy: float                     # 0..1, how many short notes the melody uses
     gong: bool = False              # a gong at the start of every phrase
+    bells: bool = False             # small bells ringing high above the tune
+    grand: bool = False             # the whole band: second horn, strings, drum rolls
+    opening: tuple[tuple[float, int], ...] = ()      # the first motif (beats, degree) instead of a random one
 
 
 STYLES: dict[str, Style] = {
@@ -51,6 +59,9 @@ STYLES: dict[str, Style] = {
     "temple": Style("gong", 329.6, 68, "flute", "B.......B...w.w.", 0.3, gong=True),
     "night": Style("yu", 370.0, 74, "flute", "B.....w.....w...", 0.35),
     "battle": Style("yu", 329.6, 132, "zither", "B.wBB.w.B.wBB.ww", 0.7, gong=True),
+    "homecoming": Style("gong", 293.7, 84, "zither", "B.......B.......", 0.4, bells=True),
+    "victory": Style("gong", 293.7, 120, "horn", "B..wB.w.B.BwB.ww", 0.5, gong=True, bells=True, grand=True,
+                     opening=((1.0, 5), (0.5, 7), (0.5, 8), (1.5, 9), (0.5, 8))),
 }
 
 
@@ -116,6 +127,8 @@ def compose(name: str) -> Score:
     style = STYLES[name]
     rng = np.random.default_rng(_seed(name))
     a, b = _motif(rng, style.busy, 5), _motif(rng, style.busy, 7)
+    if style.opening:
+        a = list(style.opening)
     home = 5                                                   # the root, an octave up
     phrases = [
         [a, _vary(a, rng), a, _vary(a, rng, end=home + 2)],             # A: statement, ends on the fifth
@@ -129,6 +142,8 @@ def compose(name: str) -> Score:
         for bar in phrase:
             for length, degree in bar:
                 score.notes.append(Note(beat, length * 0.95, degree_pitch(style, degree), style.lead, 0.8))
+                if style.grand:                                # the second horn, mostly a third or a fourth below
+                    score.notes.append(Note(beat, length * 0.95, degree_pitch(style, degree - 2), "second", 0.45))
                 beat += length
     # drone bass: root and fifth, two octaves down, on every half bar
     for bar in range(BARS):
@@ -140,6 +155,18 @@ def compose(name: str) -> Score:
             chord = (0, 3, 5, 3) if (bar // PHRASE_BARS) != 2 else (1, 4, 6, 4)
             for k in range(8):
                 score.notes.append(Note(bar * 4 + k * 0.5, 0.5, degree_pitch(style, chord[k % 4]) / 2, "pluck", 0.35))
+    if style.bells:
+        for bar in range(BARS):
+            for k, degree in enumerate((10, 13, 12, 13) if style.grand else (13, 10)):
+                step = BEATS_PER_BAR / (4 if style.grand else 2)
+                score.notes.append(Note(bar * 4 + (k + 0.5) * step, 0.5, degree_pitch(style, degree), "bell", 0.22))
+    if style.grand:
+        for bar in range(BARS):
+            for degree in (0, 2, 3) if (bar // PHRASE_BARS) != 2 else (1, 3, 4):
+                score.notes.append(Note(bar * 4, 4.0, degree_pitch(style, degree), "strings", 0.2))
+            if bar % PHRASE_BARS == PHRASE_BARS - 1:           # a drum roll swelling into the next phrase
+                for k in range(8):
+                    score.notes.append(Note(bar * 4 + 2 + k * 0.25, 0.25, 0.0, "drum", 0.25 + 0.06 * k))
     # percussion
     for bar in range(BARS):
         for step, hit in enumerate(style.drums):
@@ -177,6 +204,42 @@ def _pluck(freq: float, n: int, rate: int, brightness: float = 1.0) -> np.ndarra
     return out * _env(n, rate, 0.002, 0.0) * 0.7
 
 
+def _horn(freq: float, n: int, rate: int) -> np.ndarray:
+    """A reedy festival horn: many harmonics that open up as the note is blown."""
+    t = np.arange(n, dtype=np.float32) / rate
+    vibrato = 1 + 0.005 * np.sin(2 * np.pi * 5.8 * t) * np.minimum(1.0, t / 0.3)
+    phase = 2 * np.pi * np.cumsum(freq * vibrato) / rate
+    blown = np.minimum(1.0, t / 0.07)
+    out = np.zeros(n, dtype=np.float32)
+    for h in range(1, 9):
+        if freq * h > rate / 2.2:
+            break
+        out += np.sin(h * phase) * blown ** (0.6 + 0.35 * h) / h ** 1.15
+    release = np.minimum(1.0, (n - np.arange(n)) / (0.05 * rate))
+    return (out * release * (0.8 + 0.2 * np.exp(-t * 6))).astype(np.float32) * 0.5
+
+
+def _strings(freq: float, n: int, rate: int) -> np.ndarray:
+    """A soft pad: three slightly detuned voices swelling in and out."""
+    t = np.arange(n, dtype=np.float32) / rate
+    out = np.zeros(n, dtype=np.float32)
+    for detune in (0.996, 1.0, 1.004):
+        for h in range(1, 5):
+            out += np.sin(2 * np.pi * freq * detune * h * t) / h ** 1.6
+    swell = np.minimum(1.0, t / 0.25) * np.minimum(1.0, (n - np.arange(n)) / (0.4 * rate))
+    return (out * swell).astype(np.float32) * 0.3
+
+
+def _bell(freq: float, n: int, rate: int) -> np.ndarray:
+    """A small bronze bell."""
+    t = np.arange(n, dtype=np.float32) / rate
+    out = np.zeros(n, dtype=np.float32)
+    for ratio, amp, decay in ((1.0, 1.0, 2.5), (2.76, 0.45, 5.0), (5.4, 0.2, 9.0)):
+        if freq * ratio < rate / 2:
+            out += amp * np.sin(2 * np.pi * freq * ratio * t) * np.exp(-t * decay)
+    return out * _env(n, rate, 0.002, 0.0) * 0.6
+
+
 def _bass(freq: float, n: int, rate: int) -> np.ndarray:
     t = np.arange(n, dtype=np.float32) / rate
     return (np.sin(2 * np.pi * freq * t) + 0.3 * np.sin(4 * np.pi * freq * t)) * _env(n, rate, 0.03, 1.6) * 0.6
@@ -211,13 +274,21 @@ def render(score: Score, rate: int) -> np.ndarray:
     rng = np.random.default_rng(_seed(score.style.mode) + 1)
     for note in score.notes:
         start = int(round(note.start * beat * rate))
-        ring = {"pluck": 1.2, "zither": 2.5, "bass": 1.0, "drum": 0.5, "block": 0.15, "gong": 5.0}.get(note.voice, 0.0)
+        ring = {"pluck": 1.2, "zither": 2.5, "bass": 1.0, "drum": 0.5, "block": 0.15, "gong": 5.0,
+                "bell": 1.5, "strings": 0.4}.get(note.voice, 0.0)
         n = max(1, int((note.length * beat + ring) * rate))
         if note.voice == "flute":
             n = max(1, int(note.length * beat * rate))
             sound = _flute(note.pitch, n, rate, rng)
         elif note.voice in ("zither", "pluck"):
             sound = _pluck(note.pitch, n, rate, 1.6 if note.voice == "zither" else 0.8)
+        elif note.voice in ("horn", "second"):
+            n = max(1, int(note.length * beat * rate))
+            sound = _horn(note.pitch, n, rate)
+        elif note.voice == "strings":
+            sound = _strings(note.pitch, n, rate)
+        elif note.voice == "bell":
+            sound = _bell(note.pitch, n, rate)
         elif note.voice == "bass":
             sound = _bass(note.pitch, n, rate)
         elif note.voice == "drum":

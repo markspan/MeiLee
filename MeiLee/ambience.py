@@ -1,4 +1,4 @@
-"""Life in the backdrops: drifting clouds, birds, volcano smoke, falling snow, stars, motes and water.
+"""Life in the backdrops: clouds, birds, volcano smoke, snow, stars, motes, water, lamps, steam and sparks.
 
 A room's picture is kept as a :class:`Scene` of layers: the sky, the land in
 front of it (mountains and haze, open-air themes only) and the tiles. What
@@ -23,6 +23,7 @@ import numpy as np
 import pygame
 
 from .config import BackdropConfig
+from .interiors import Interior
 from .level import COLUMNS, ROWS, TILE, Room
 from .scenery import (
     PALETTES,
@@ -393,6 +394,94 @@ class Ripples:
             surface.blit(self.sprites[k], (x + drift, y), special_flags=pygame.BLEND_RGB_ADD)
 
 
+# --------------------------------------------------------------- the interiors
+class Steam:
+    """Vapour curling up from woks, pools and incense: pale puffs that swell, sway and thin out."""
+
+    PUFFS = 7                         # in the air over each source
+    LEVELS = 10
+
+    def __init__(self, sources: tuple[tuple[float, float, float], ...], d: int, colour: Colour, rise: float, seed: int):
+        rng = random.Random(seed)
+        self.d, self.rise = d, rise
+        self.puffs = [(x, y, size, rng.random() / self.PUFFS + k / self.PUFFS, rng.uniform(0, TAU),
+                       rng.uniform(0.85, 1.15))
+                      for x, y, size in sources for k in range(self.PUFFS)]
+        self.colour = colour
+        self.sprites: dict[tuple[float, int], pygame.Surface] = {}
+
+    def _puff(self, size: float, level: int) -> pygame.Surface:
+        """A soft round puff, ``level`` steps into its life."""
+        if (size, level) not in self.sprites:
+            age = (level + 0.5) / self.LEVELS
+            radius = max(2, round(size * (0.5 + 1.3 * age) * self.d))
+            ys, xs = np.mgrid[0:2 * radius, 0:2 * radius]
+            r2 = ((xs - radius + 0.5) ** 2 + (ys - radius + 0.5) ** 2) / radius ** 2
+            puff = pygame.Surface((2 * radius, 2 * radius), pygame.SRCALPHA)
+            puff.fill((*self.colour, 0))
+            alpha = pygame.surfarray.pixels_alpha(puff)
+            density = 92 * math.sin(math.pi * min(1.0, age * 1.1 + 0.08))
+            alpha[:, :] = (np.clip(1 - r2, 0, 1) ** 1.5 * density).astype(np.uint8).T
+            del alpha
+            self.sprites[size, level] = puff
+        return self.sprites[size, level]
+
+    def draw(self, surface: pygame.Surface, t: float) -> None:
+        for x, y, size, offset, phase, rate in self.puffs:
+            height = 14 + 5 * size                                    # how far it climbs before it is gone (units)
+            age = (offset + t * rate * self.rise / height) % 1.0
+            puff = self._puff(size, int(age * self.LEVELS))
+            sway = math.sin(age * 5 + phase + t * 0.3) * size * 0.7 * age
+            half = puff.get_width() / 2
+            surface.blit(puff, (round((x + sway) * self.d - half), round((y - age * height) * self.d - half)))
+
+
+class Sparks:
+    """Embers leaping up from a fire, winking out as they go."""
+
+    def __init__(self, sources: tuple[tuple[float, float, float], ...], d: int, count: int, seed: int):
+        rng = random.Random(seed)
+        self.d = d
+        self.sparks = [(x + rng.uniform(-0.5, 0.5) * width, y, rng.random(), rng.uniform(0.35, 0.8),
+                        rng.uniform(22, 64),
+                        rng.uniform(0, TAU)) for x, y, width in sources for _ in range(count)]
+
+    def draw(self, surface: pygame.Surface, t: float) -> None:
+        for x, y, offset, rate, height, phase in self.sparks:
+            age = (offset + t * rate) % 1.0
+            px, py = x + math.sin(age * 7 + phase) * 4 * age, y - height * age * (1.5 - 0.5 * age)
+            size = max(1, round(self.d * 0.6 * (1.2 - age)))
+            surface.fill(_scaled((255, 176, 80), 1 - age), (px * self.d, py * self.d, size, size),
+                         special_flags=pygame.BLEND_RGB_ADD)
+
+
+def _boxes(areas: tuple[tuple[float, float, float, float], ...], d: int) -> tuple[pygame.Rect, ...]:
+    return tuple(pygame.Rect(round(x * d), round(y * d), max(1, round(w * d)), max(1, round(h * d))) for x, y, w,
+                 h in areas)
+
+
+def _inside(scene: Scene, inside: Interior, p: Palette, d: int, cfg: BackdropConfig, seed: int) -> None:
+    """Set an interior's lights, vapour, sparks and water moving."""
+    for spots, colour, flicker in ((inside.glows, _scaled(inside.glow, 0.26), False),
+                                   (inside.lamps, (104, 62, 24), True)):
+        if spots:
+            rects = [pygame.Rect(round((x - r) * d), round((y - r) * d), max(2, round(2 * r * d)),
+                                 max(2, round(2 * r * d)))
+                     for x, y, r in spots]
+            scene.behind.append(Glimmer(rects, colour, flicker, seed))
+    if inside.water:
+        scene.behind.append(Ripples(_boxes(inside.water, d), d, _scaled(p.light, 0.4), seed, cfg.glints * 2.5))
+    if inside.falls:
+        scene.behind.append(Cascade(_boxes(inside.falls, d), d, mix(p.light, (255, 255, 255), 0.6),
+                                    cfg.waterfall_speed * d, seed))
+    if inside.molten:
+        scene.behind.append(Cascade(_boxes(inside.molten, d), d, (255, 244, 190), cfg.waterfall_speed * 0.8 * d, seed))
+    if inside.sparks and cfg.sparks > 0:
+        scene.before.append(Sparks(inside.sparks, d, cfg.sparks, seed))
+    if inside.steam:
+        scene.before.append(Steam(inside.steam, d, mix(p.light, (226, 226, 230), 0.8), cfg.steam_rise, seed))
+
+
 # ----------------------------------------------------------------- the scene
 @dataclass
 class Scene:
@@ -450,6 +539,8 @@ def backdrop_scene(theme: str, size: tuple[int, int], seed: int, d: int, cfg: Ba
         scene.before.append(Birds(size, d, cfg, silhouette, seed, bats=p.stars))
     if p.snowfall:
         scene.before.append(Snowfall(size, d, cfg, wind, seed))
+    if layers.interior is not None:
+        _inside(scene, layers.interior, p, d, cfg, seed)
     if p.kind == "cave":
         lights = [pygame.Rect(round(x - 9 * d), round(y - 9 * d), 18 * d, 18 * d) for x, y in layers.crystals]
         scene.behind.append(Glimmer(lights, _scaled(p.light, 0.3), False, seed))

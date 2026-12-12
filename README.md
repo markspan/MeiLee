@@ -88,7 +88,8 @@ steps, opens only when the whole upper monastery has given up its seals.
 
 ### The summit
 
-And at the top, under the moon, the Warden.
+And at the top, under the moon, the Warden. Beat him, and see what becomes
+of the jade she has gathered, and of the village she left behind.
 
 ![Ducking under the Dragon Warden's fire on the summit](docs/images/summit.png)
 
@@ -110,7 +111,7 @@ And at the top, under the moon, the Warden.
     <td align="center" colspan="2"><img src="docs/images/portrait_warden.png" width="500" alt="The Dragon Warden"></td>
   </tr>
   <tr>
-    <td valign="top"><b>The war chariot</b> thunders across the summit, a clay horse at full gallop and an archer aboard. It runs down anyone on the floor: jump it or climb away, and strike when it passes.</td>
+    <td valign="top"><b>The war chariot</b> thunders across the summit, a clay horse at full gallop and an archer aboard. It runs down anyone on the floor: jump it or climb away, and strike when it passes. It waits in its own court, but when the Warden weakens it comes to his aid, wherever the fight is.</td>
     <td valign="top" colspan="2"><b>The Dragon Warden</b> waits on the summit, a festival lion-dragon come to life. He breathes fire, high and low in turn: duck the high flames, jump the low ones, then close in. His scales take a lot of punishment.</td>
   </tr>
 </table>
@@ -155,8 +156,11 @@ The monks left plenty behind when they fled.
 * Fire while standing is a punch. Fire while moving or in the air is a
   flying kick: twice as strong, and it carries her forward. Both smash
   crates and send barrels rolling.
-* Every blow that lands on her costs a life, and so does a long fall. An
-  extra life comes every 5000 points.
+* Mei Lee has ten lives, and each life can take ten blows. The bar under her
+  lives loses a notch with every blow that lands on her and every long fall.
+  The tenth blow costs the life, and she wakes back where her climb began:
+  the seals she holds and the gates she has opened stay as they are. After
+  the tenth death the game is over. An extra life comes every 5000 points.
 
 | Key | Action |
 |---|---|
@@ -178,14 +182,13 @@ the pages of the chronicle she has read.
 
 ## Playing
 
-Ready-made programs for Windows and macOS, which need no Python, are
-attached to each release on the repository's Releases page:
-`MeiLee-windows-x64.exe`, and `MeiLee.app` zipped for Macs with an Apple
-chip (`arm64`) or an Intel one (`x64`). They are not signed, so on first
-start Windows may warn you (choose *More info*, then *Run anyway*); on a
-Mac, right-click `MeiLee.app` and choose *Open*.
+A ready-made program for Windows, which needs no Python, is attached to
+each release on the repository's Releases page: `MeiLee-windows-x64.exe`. It
+is not signed, so on first start Windows may warn you (choose *More info*,
+then *Run anyway*).
 
-To play from the source instead, you need Python 3.11 or newer.
+To play from the source instead, on Windows, macOS or Linux, you need Python
+3.11 or newer.
 
 ```bash
 pip install -e .

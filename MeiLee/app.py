@@ -68,7 +68,7 @@ class App:
         self.canvas = pygame.Surface(self.picture)
         self.frame = self.canvas.subsurface((sc.border * d, sc.border * d, SCREEN_W * d, SCREEN_H * d))
         self.keys = KeyMap.from_config(cfg)
-        self.renderer = Renderer(d, sc.playfield_top, cfg.backdrop)
+        self.renderer = Renderer(d, sc.playfield_top, cfg.backdrop, cfg.ending)
         a = cfg.audio
         self.audio = Audio(a.enabled, a.volume, a.sample_rate, a.music, a.music_volume, a.music_fade)
         self.screenshots = screenshots
@@ -147,15 +147,36 @@ class App:
                 return game
 
     def _victory(self, game: Game) -> None:
-        time = 0.0
+        """The ending: the seal made whole, then the village. Fire skips ahead, and at the end goes to the title."""
+        cues, step = self.renderer.ending.cues, 1 / self.cfg.timing.logic_hz
+        self.audio.prepare("homecoming", "victory")
+        self.audio.music("homecoming")
+        time, backlog = 0.0, 0.0
+        self.clock.tick()
         while True:
             for event in self._events():
-                if event.type == pygame.KEYDOWN and time > 2 and (
-                        event.key in self.keys.fire or event.key in self.keys.quit or event.key == pygame.K_RETURN):
+                if event.type != pygame.KEYDOWN or time < 1:
+                    continue
+                if event.key in self.keys.music:
+                    self.audio.toggle_music()
+                fire = event.key in self.keys.fire or event.key == pygame.K_RETURN
+                ahead = cues.next_stop(time)
+                if event.key in self.keys.quit or (fire and ahead is None):
+                    self.audio.music(None)
                     return
+                if fire and ahead is not None:
+                    time = ahead - step                      # just before it, so that its sounds are heard
+            backlog += min(self.clock.tick(self.cfg.timing.logic_hz) / 1000, self.cfg.timing.max_frame_time)
+            later = time + math.floor(backlog / step) * step
+            backlog %= step
+            for name in cues.sounds(time, later):
+                self.audio.play(name)
+            time = later
+            if time >= cues.whole:
+                self.audio.music("victory", at_once=True)
+            self.renderer.ending.warm(0.004)
             self.renderer.draw_victory(self.frame, game, time)
-            self._present()
-            time += 1 / self.cfg.timing.logic_hz
+            self._present(tick=False)
 
     # ------------------------------------------------------------ output
     def _present(self, tick: bool = True) -> None:

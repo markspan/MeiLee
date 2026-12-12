@@ -54,6 +54,7 @@ from .level import (
     THEMES,
     TILE,
     Room,
+    backdrops_for,
     file_header,
     format_rooms,
     layout,
@@ -63,7 +64,7 @@ from .level import (
     tile_of,
     validate,
 )
-from .levelcheck import check, unjumpable
+from .levelcheck import check, cramped, unjumpable
 from .props import PropArt
 from .render import DIM, HUD_BG, HUD_LINE, JADE, RED, TEXT, Renderer
 from .scenery import PALETTES, BladeArt, TileArt, draw_seal, mix, render_static, shade
@@ -371,9 +372,9 @@ class Editor:
     def next_look(self, key: str) -> None:
         """Cycle a room's look (bricks, grass or backdrop); the first choice is the default and is not stored."""
         self.remember()
-        choices = STYLE_KEYS[key]
+        choices = backdrops_for(self.draft.theme) if key == "backdrop" else STYLE_KEYS[key]
         current = self.draft.style.get(key, choices[0])
-        chosen = choices[(choices.index(current) + 1) % len(choices)]
+        chosen = choices[(choices.index(current) + 1) % len(choices)] if current in choices else choices[0]
         if chosen == choices[0]:
             self.draft.style.pop(key, None)
         else:
@@ -392,10 +393,10 @@ class Editor:
             self.say(f"{len(self.problems)} PROBLEMS - FIX THEM FIRST", RED)
             return
         report = check(rooms)
-        pits = unjumpable(rooms)
-        if report.finishable and pits:
-            self.problems = pits
-            self.say(f"FINISHABLE, BUT {len(pits)} SPIKE PITS CANNOT BE JUMPED", RED)
+        hazards = unjumpable(rooms) + cramped(rooms)
+        if report.finishable and hazards:
+            self.problems = hazards
+            self.say(f"FINISHABLE, BUT {len(hazards)} HAZARDS CANNOT BE JUMPED", RED)
         elif report.finishable:
             self.say(f"FINISHABLE: GATES OPEN {' '.join(report.opened)}", JADE)
         else:
