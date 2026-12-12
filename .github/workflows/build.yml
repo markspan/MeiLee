@@ -1,11 +1,9 @@
-# Builds standalone Mei Lee programs with Nuitka:
-#   Windows x64        MeiLee-windows-x64.exe  (one file, no Python needed)
-#   macOS Apple chip   MeiLee-macos-arm64.zip  (MeiLee.app)
-#   macOS Intel        MeiLee-macos-x64.zip    (MeiLee.app)
+# Builds the standalone Mei Lee program for Windows with Nuitka:
+#   MeiLee-windows-x64.exe  (one file, no Python needed)
 #
-# Run it by hand from the Actions tab ("Run workflow"): the programs appear as
-# downloads on the run's page. Pushing a tag such as v0.2.0 also attaches
-# them to a GitHub release for that tag.
+# Run it by hand from the Actions tab ("Run workflow"): the program appears as
+# a download on the run's page. Pushing a tag such as v0.3.0 also attaches it
+# to a GitHub release for that tag.
 name: Build executables
 
 on:
@@ -18,16 +16,8 @@ permissions:
 
 jobs:
   build:
-    name: ${{ matrix.target }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: windows-x64
-          - os: macos-15-intel
-            target: macos-x64
-    runs-on: ${{ matrix.os }}
+    name: windows-x64
+    runs-on: windows-latest
     defaults:
       run:
         shell: bash
@@ -46,8 +36,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .nuitka-cache
-          key: nuitka-${{ matrix.target }}-${{ hashFiles('MeiLee/**/*.py', 'packaging/*.py') }}
-          restore-keys: nuitka-${{ matrix.target }}-
+          key: nuitka-windows-x64-${{ hashFiles('MeiLee/**/*.py', 'packaging/*.py') }}
+          restore-keys: nuitka-windows-x64-
 
       - name: Install Nuitka and dependencies
         run: |
@@ -59,29 +49,18 @@ jobs:
 
       - name: Check that the program starts
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            program=./dist/MeiLee.exe
-          else
-            # packaging/build.py names it MeiLeeApp (see MAC_EXECUTABLE).
-            program=./dist/MeiLee.app/Contents/MacOS/MeiLeeApp
-          fi
-          "$program" --help
-          "$program" --write-config settings.toml
+          ./dist/MeiLee.exe --help
+          ./dist/MeiLee.exe --write-config settings.toml
           test -s settings.toml
 
       - name: Package
         run: |
           mkdir upload
-          if [ "$RUNNER_OS" = Windows ]; then
-            cp dist/MeiLee.exe "upload/MeiLee-${{ matrix.target }}.exe"
-          else
-            # ditto keeps the bundle's symlinks and code signature intact.
-            ditto -c -k --keepParent dist/MeiLee.app "upload/MeiLee-${{ matrix.target }}.zip"
-          fi
+          cp dist/MeiLee.exe upload/MeiLee-windows-x64.exe
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MeiLee-${{ matrix.target }}
+          name: MeiLee-windows-x64
           path: upload/*
           if-no-files-found: error
 
@@ -96,7 +75,7 @@ jobs:
         with:
           path: upload
           merge-multiple: true
-      - name: Attach the programs to a release for this tag
+      - name: Attach the program to a release for this tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
