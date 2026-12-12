@@ -156,9 +156,9 @@ The monks left plenty behind when they fled.
 * Fire while standing is a punch. Fire while moving or in the air is a
   flying kick: twice as strong, and it carries her forward. Both smash
   crates and send barrels rolling.
-* Mei Lee has ten lives, and each life can take ten blows. The bar under her
+* Mei Lee has ten lives, and each life can take thirty blows. The bar under her
   lives loses a notch with every blow that lands on her and every long fall.
-  The tenth blow costs the life, and she wakes back where her climb began:
+  The thirtieth blow costs the life, and she wakes back where her climb began:
   the seals she holds and the gates she has opened stay as they are. After
   the tenth death the game is over. An extra life comes every 5000 points.
 
@@ -202,8 +202,31 @@ starts in another room.
 
 ![The level editor](docs/images/editor.png)
 
-`python -m MeiLee --edit` opens the level editor. Rooms look just as they do
-in the game. Pick a tile or a figure from the palette and paint with the
+The level editor is part of the game. With the Windows program, open
+PowerShell in the folder it is in (in the Explorer: right-click an empty
+spot, *Open in Terminal*) and type:
+
+```powershell
+.\MeiLee-windows-x64.exe --edit
+```
+
+The first time, this puts a copy of the map next to the program, in
+`rooms.txt`, and the editor works on that copy. From then on the program
+plays your map, and its window says "your own map". It is yours to keep:
+
+* To open a room straight away, name it: `--edit library`.
+* To play the original again, rename `rooms.txt` or move it elsewhere.
+* To share your map, send the file; a friend puts it next to the program.
+* A newer version of the game in the same folder still plays your map, so
+  move the file away first to see what is new in its rooms.
+* If your map has a mistake the game cannot play with, it says what is wrong
+  and plays the original until you have mended yours.
+
+Keep the program in a folder of your own, such as *Documents*, where it may
+write the file. With the source, `python -m MeiLee --edit` changes the
+game's own map. `--rooms FILE` plays or edits any other map file.
+
+Rooms look just as they do in the game. Pick a tile or a figure from the palette and paint with the
 mouse; F9 plays the room from where the mouse points, and Ctrl+S saves.
 
 | Input | Action |

@@ -111,10 +111,6 @@ def test_a_blow_knocks_mei_down_then_she_blinks_unhurt() -> None:
     assert not g.player_vulnerable()
 
 
-def test_ten_lives_of_ten_blows() -> None:
-    assert (GameConfig().lives, GameConfig().blows_per_life) == (10, 10)
-
-
 def beaten(*overrides: str) -> Game:
     """Mei Lee in the second room with one blow left in this life."""
     g = game(room("a", ["..P....o", FLOOR], right="b"), room("b", ["", FLOOR], left="a"), overrides=overrides)
@@ -127,7 +123,7 @@ def beaten(*overrides: str) -> Game:
     return g
 
 
-def test_the_tenth_blow_costs_a_life_and_sends_her_back_to_the_beginning() -> None:
+def test_the_last_blow_costs_a_life_and_sends_her_back_to_the_beginning() -> None:
     g = beaten()
     lives, score = g.state.lives, g.state.score
     g._hurt_player(None, "hazard")

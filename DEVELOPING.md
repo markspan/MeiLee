@@ -30,6 +30,14 @@ room file), `--config FILE`, `--set section.key=value`,
 `--write-config FILE`, `--screenshots DIR` (F12 saves a screenshot),
 `--edit [ROOM]` (the level editor).
 
+Run from the source, the editor saves the game's own rooms. A built program
+unpacks itself into a temporary folder that is deleted when it stops, so it
+keeps the player's map in `rooms.txt` next to itself instead: `--edit` makes
+that file as a copy of the built-in rooms, and the game plays it whenever it
+is there. `--rooms` comes before both. A file that does not parse or fails
+`level.validate` is reported in a window, left as it is, and the built-in
+rooms are played. `level.program_folder` tells the two cases apart.
+
 ## How the game is drawn
 
 The rules work in world units: the picture is 320 x 200 units, a room is

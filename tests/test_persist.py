@@ -156,7 +156,7 @@ def test_dying_on_the_summit_leaves_the_foes_there() -> None:
     g.state.player.body.x, g.state.player.invulnerable = FIELD_W / 2, 99.0
     run(g, Controls(), 6.0)
     assert g.state.room == "b" and g.state.enemies == [crow]
-    g.state.blows, g.state.player.mode, g.state.player.timer = 10, Mode.DOWN, 0.0
+    g.state.blows, g.state.player.mode, g.state.player.timer = g.cfg.game.blows_per_life, Mode.DOWN, 0.0
     run(g, Controls(), STEP)
     assert g.state.room == "a" and g.state.enemies == [] and g.state.arriving == []
     assert g.state.kept["b"].enemies == [crow]

@@ -10,6 +10,7 @@ smashes a crate or sends a barrel rolling.
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from enum import Enum
 from importlib import resources
@@ -228,8 +229,23 @@ def format_rooms(rooms: dict[str, Room], header: str = "") -> str:
 
 
 def rooms_file() -> Path:
-    """Where the game's rooms are kept (the level editor saves here)."""
+    """Where the game's own rooms are kept (run from the source, the level editor saves here)."""
     return Path(str(resources.files(__package__).joinpath("data/rooms.txt")))
+
+
+def program_folder() -> Path | None:
+    """The folder a program built with Nuitka stands in; None when run from the source.
+
+    Such a program unpacks itself into a temporary folder that is gone once it
+    stops, so whatever has to stay is kept next to the program instead.
+    """
+    return Path(sys.argv[0]).resolve().parent if "__compiled__" in globals() else None
+
+
+def own_rooms_file() -> Path | None:
+    """The player's own map, ``rooms.txt`` next to the built program (there or not); None from the source."""
+    folder = program_folder()
+    return folder / "rooms.txt" if folder else None
 
 
 def load_rooms(path: Path | None = None) -> dict[str, Room]:

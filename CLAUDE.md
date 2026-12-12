@@ -103,7 +103,7 @@ existing games (names, characters, art, music, levels, look).
   `enemies.hop_*`). The chariot smashes crates and bowls barrels on ahead.
 * Fire is edge-triggered: standing = punch, moving or airborne = flying
   kick. Jump needs a fresh press of up; holding up climbs.
-* Ten blows (`game.blows_per_life`) cost a life and send Mei Lee back to the
+* Thirty blows (`game.blows_per_life`) cost a life and send Mei Lee back to the
   start marker (`Game._begin_again`); seals, gates and kept foes stay. Ten
   lives, then game over. `GameState.blows` counts this life's blows.
 * Blades turn back `hazards.blade_clearance` tiles before a low ceiling.
@@ -118,6 +118,11 @@ existing games (names, characters, art, music, levels, look).
   `levelcheck` treats them as cleared; `level.FIXED` is the solid that never
   goes away (use it for room edges). Books (`s`), peaches (`f`) and charms
   (`a`) are markers. Every book needs a page in `data/chronicle.txt`.
+* A built program (`level.program_folder`, only when compiled by Nuitka) keeps
+  the player's own map in `rooms.txt` next to itself: `--edit` makes it as a
+  copy, playing prefers it, and a broken one is reported in a window and left
+  alone (`__main__.editable_rooms`, `own_rooms`). Nothing is ever saved in the
+  unpacked package data: that folder is temporary.
 * The level editor works on `Draft` copies and writes the file with
   `level.format_rooms`, which round-trips the room file exactly; keep it
   that way when changing the format.
