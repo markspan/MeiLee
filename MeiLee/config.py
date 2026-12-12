@@ -81,7 +81,7 @@ class GameConfig:
 
     start_room: str = param("", "Room to start in (empty: the room holding the start marker).")
     lives: int = param(10, "Lives at the start; after the last one the game is over.", "lives")
-    blows_per_life: int = param(10, "Blows that cost Mei Lee a life and send her back to where she started.", "blows")
+    blows_per_life: int = param(30, "Blows that cost Mei Lee a life and send her back to where she started.", "blows")
     extra_life_every: int = param(5000, "Points between extra lives.", "points")
     game_over_time: float = param(3.0, "How long GAME OVER shows before the title returns.", "s")
     victory_delay: float = param(2.0, "Pause between the Dragon Warden's defeat and the ending.", "s")
