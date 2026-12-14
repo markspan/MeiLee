@@ -1,9 +1,14 @@
-# Builds the standalone Mei Lee program for Windows with Nuitka:
-#   MeiLee-windows-x64.exe  (one file, no Python needed)
+# Builds standalone Mei Lee programs with Nuitka:
+#   Windows x64        MeiLee-windows-x64.exe  (one file, no Python needed)
+#   macOS Apple chip   MeiLee-macos-arm64.zip  (MeiLee.app)
+#   macOS Intel        MeiLee-macos-x64.zip    (MeiLee.app)
 #
-# Run it by hand from the Actions tab ("Run workflow"): the program appears as
-# a download on the run's page. Pushing a tag such as v0.3.0 also attaches it
+# Run it by hand from the Actions tab ("Run workflow"): the programs appear as
+# downloads on the run's page. Pushing a tag such as v0.3.0 also attaches them
 # to a GitHub release for that tag.
+#
+# The macOS builds are optional: when one fails, the release goes ahead without
+# it. The run's summary page shows the end of the log of a build that failed.
 name: Build executables
 
 on:
@@ -16,13 +21,29 @@ permissions:
 
 jobs:
   build:
-    name: windows-x64
-    runs-on: windows-latest
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+            optional: false
+          - os: macos-15
+            target: macos-arm64
+            optional: true
+          - os: macos-15-intel
+            target: macos-x64
+            optional: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional }}
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
     env:
       NUITKA_CACHE_DIR: ${{ github.workspace }}/.nuitka-cache
+      PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@v4
 
@@ -36,31 +57,61 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .nuitka-cache
-          key: nuitka-windows-x64-${{ hashFiles('MeiLee/**/*.py', 'packaging/*.py') }}
-          restore-keys: nuitka-windows-x64-
+          key: nuitka-${{ matrix.target }}-${{ hashFiles('MeiLee/**/*.py', 'packaging/*.py') }}
+          restore-keys: nuitka-${{ matrix.target }}-
 
       - name: Install Nuitka and dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install nuitka==4.4.2 zstandard numpy pygame-ce
+          python -m pip install --only-binary numpy,pygame-ce nuitka==4.4.2 zstandard numpy pygame-ce
 
       - name: Build
-        run: python packaging/build.py
+        run: python packaging/build.py 2>&1 | tee build.log
 
-      - name: Check that the program starts
+      - name: Check that the program starts, plays and edits
+        run: python packaging/check.py 2>&1 | tee check.log
+
+      - name: Show what went wrong on the run's summary page
+        if: failure()
         run: |
-          ./dist/MeiLee.exe --help
-          ./dist/MeiLee.exe --write-config settings.toml
-          test -s settings.toml
+          for log in build.log check.log; do
+            if [ -s "$log" ]; then
+              {
+                echo "### ${{ matrix.target }}: the end of $log"
+                echo '```'
+                tail -n 60 "$log"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              # The same as an error message, which can be read without signing in.
+              text=$(tail -n 25 "$log" | tr -d '\r' | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')
+              echo "::error title=${{ matrix.target }} $log::$text"
+            fi
+          done
+
+      - name: Keep the logs of a build that failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.target }}
+          path: |
+            build.log
+            check.log
+            nuitka-crash-report.xml
+          if-no-files-found: ignore
 
       - name: Package
         run: |
           mkdir upload
-          cp dist/MeiLee.exe upload/MeiLee-windows-x64.exe
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp dist/MeiLee.exe "upload/MeiLee-${{ matrix.target }}.exe"
+          else
+            # ditto keeps the bundle's symlinks and code signature intact.
+            ditto -c -k --keepParent dist/MeiLee.app "upload/MeiLee-${{ matrix.target }}.zip"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MeiLee-windows-x64
+          name: MeiLee-${{ matrix.target }}
           path: upload/*
           if-no-files-found: error
 
@@ -73,9 +124,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
+          pattern: MeiLee-*
           path: upload
           merge-multiple: true
-      - name: Attach the program to a release for this tag
+      - name: Attach the programs to a release for this tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

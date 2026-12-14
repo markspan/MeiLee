@@ -239,7 +239,13 @@ def program_folder() -> Path | None:
     Such a program unpacks itself into a temporary folder that is gone once it
     stops, so whatever has to stay is kept next to the program instead.
     """
-    return Path(sys.argv[0]).resolve().parent if "__compiled__" in globals() else None
+    return folder_around(Path(sys.argv[0]).resolve()) if "__compiled__" in globals() else None
+
+
+def folder_around(program: Path) -> Path:
+    """The folder a player sees ``program`` in: on a Mac the one ``MeiLee.app`` stands in, not a place inside it."""
+    bundle = next((parent for parent in program.parents if parent.suffix == ".app"), program)
+    return bundle.parent
 
 
 def own_rooms_file() -> Path | None:

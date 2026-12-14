@@ -187,6 +187,13 @@ each release on the repository's Releases page: `MeiLee-windows-x64.exe`. It
 is not signed, so on first start Windows may warn you (choose *More info*,
 then *Run anyway*).
 
+A release may also have a program for the Mac, which needs macOS 14 or
+newer: `MeiLee-macos-arm64.zip` for an Apple chip (M1 and later) or
+`MeiLee-macos-x64.zip` for an Intel one. Unzip it and move `MeiLee.app` to a
+folder of your own before you open it. It is not signed either: if macOS
+refuses to open it, go to *System Settings*, *Privacy & Security*, and choose
+*Open Anyway*.
+
 To play from the source instead, on Windows, macOS or Linux, you need Python
 3.11 or newer.
 
@@ -210,6 +217,12 @@ spot, *Open in Terminal*) and type:
 .\MeiLee-windows-x64.exe --edit
 ```
 
+On a Mac, open Terminal in the folder `MeiLee.app` is in and type:
+
+```bash
+./MeiLee.app/Contents/MacOS/MeiLeeApp --edit
+```
+
 The first time, this puts a copy of the map next to the program, in
 `rooms.txt`, and the editor works on that copy. From then on the program
 plays your map, and its window says "your own map". It is yours to keep:
@@ -226,8 +239,9 @@ Keep the program in a folder of your own, such as *Documents*, where it may
 write the file. With the source, `python -m MeiLee --edit` changes the
 game's own map. `--rooms FILE` plays or edits any other map file.
 
-Rooms look just as they do in the game. Pick a tile or a figure from the palette and paint with the
-mouse; F9 plays the room from where the mouse points, and Ctrl+S saves.
+Rooms look just as they do in the game. Pick a tile or a figure from the
+palette and paint with the mouse; F9 plays the room from where the mouse
+points, and Ctrl+S saves.
 
 | Input | Action |
 |---|---|

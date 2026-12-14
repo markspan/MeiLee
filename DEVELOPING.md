@@ -223,6 +223,7 @@ tools/
 packaging/
   build.py      compiles the standalone programs with Nuitka
   launch.py     the script Nuitka compiles (runs MeiLee.__main__)
+  check.py      starts a finished program to see that it plays and edits
 ```
 
 The rules (`world.py`, `items.py`, `physics.py`, `level.py`,
@@ -258,20 +259,32 @@ how the game looks.
 ## Standalone programs
 
 The *Build executables* workflow (`.github/workflows/build.yml`) compiles
-the game with [Nuitka](https://nuitka.net) into one Windows program that
-needs no Python: `MeiLee-windows-x64.exe`. Start it from the Actions tab with
-*Run workflow* and download the program from the run's page. For a release,
-set the version in `pyproject.toml` and push a tag with the same number, such
-as `v0.3.0`: the workflow attaches the program to a release for that tag. The
-program is not code-signed.
+the game with [Nuitka](https://nuitka.net) into programs that need no
+Python: `MeiLee-windows-x64.exe` (one file) and `MeiLee.app` for macOS on
+Apple chips (`arm64`) and Intel (`x64`), zipped. Start it from the Actions
+tab with *Run workflow* and download the programs from the run's page. For a
+release, set the version in `pyproject.toml` and push a tag with the same
+number, such as `v0.3.0`: the workflow attaches the programs to a release for
+that tag. The programs are not code-signed (the Mac ones only "ad hoc", which
+an Apple chip insists on).
+
+The macOS builds are optional: when one fails, the others and the release go
+ahead without it. The end of a failed build's log is on the run's summary
+page, and the whole log is among its downloads.
+
+`packaging/check.py` tries a finished build the way the workflow does, before
+anything is uploaded: it starts the game and the editor for a few seconds
+without a window, and checks that the editor puts `rooms.txt` next to the
+program (next to `MeiLee.app`, not inside it).
 
 `packaging/build.py` holds the Nuitka command, so a local build is the same
-as the workflow's; it can also build `MeiLee.app` on a Mac. Windows needs
-Visual Studio's C++ tools, macOS the Xcode command line tools:
+as the workflow's. Windows needs Visual Studio's C++ tools, macOS the Xcode
+command line tools:
 
 ```bash
 pip install nuitka zstandard numpy pygame-ce
 python packaging/build.py             # dist/MeiLee.exe or dist/MeiLee.app
+python packaging/check.py             # does it really start?
 ```
 
 Nuitka works in a temporary folder outside the project, so OneDrive or a
