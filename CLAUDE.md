@@ -89,6 +89,9 @@ existing games (names, characters, art, music, levels, look).
   `config.EndingConfig`, cues and sounds in `ending.Cues`), with the village and
   its people in `village.py`. Its music is the styles `homecoming` and
   `victory` in `music.py`; `victory` starts as the last shard lands.
+* The icon is `icon.paint_icon` (Mei Lee's kick before the seal; plain disc
+  under 96 px, no figure under 24 px); `packaging/build.py` makes the `.ico` and
+  `.icns` from it at build time. Look at all sizes when changing it.
 * Golems are big (`world.SIZES`, drawn through `figures.Scaled` at
   `GOLEM_SCALE`), so their spawn points need six free rows (`level.validate`).
   They leap (`Mode.AIR`, landing shakes the ground and throws Mei Lee down

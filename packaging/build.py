@@ -33,6 +33,20 @@ def version() -> str:
         return str(tomllib.load(file)["project"]["version"])
 
 
+def icon_options(folder: Path) -> list[str]:
+    """Draw the game's icon into ``folder`` and tell Nuitka to use it."""
+    sys.path.insert(0, str(ROOT))
+    from MeiLee.icon import icns_file, ico_file, paint_icon, png  # drawn by the game's own code
+
+    option, name, data = {
+        "win32": ("--windows-icon-from-ico", "icon.ico", ico_file),
+        "darwin": ("--macos-app-icon", "icon.icns", icns_file),
+    }.get(sys.platform, ("--linux-icon", "icon.png", lambda: png(paint_icon(256))))
+    path = folder / name
+    path.write_bytes(data())
+    return [f"{option}={path}"]
+
+
 def nuitka_command(output_dir: Path) -> list[str]:
     """The Nuitka command line for this platform."""
     command = [
@@ -47,6 +61,7 @@ def nuitka_command(output_dir: Path) -> list[str]:
         f"--product-version={version()}",
         f"--file-version={version()}",
         "--assume-yes-for-downloads",
+        *icon_options(output_dir),
     ]
     if sys.platform == "win32":
         command += ["--msvc=latest", "--windows-console-mode=attach"]

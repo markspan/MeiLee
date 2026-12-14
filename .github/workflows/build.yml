@@ -116,7 +116,9 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Also when a macOS build failed or GitHub had no Mac free for it; the first
+    # step below still insists on the Windows program.
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -127,6 +129,8 @@ jobs:
           pattern: MeiLee-*
           path: upload
           merge-multiple: true
+      - name: Insist on the Windows program
+        run: test -s upload/MeiLee-windows-x64.exe
       - name: Attach the programs to a release for this tag
         env:
           GH_TOKEN: ${{ github.token }}

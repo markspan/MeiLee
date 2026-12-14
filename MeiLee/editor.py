@@ -40,6 +40,7 @@ from .animation import Pose
 from .app import KeyMap
 from .config import Config
 from .figures import FigureDrawer
+from .icon import dress_window
 from .items import Loot
 from .level import (
     COLUMNS,
@@ -142,6 +143,7 @@ class Editor:
         self.tile = TILE * self.d
         self.room_size = (COLUMNS * self.tile, ROWS * self.tile)
         size = (self.room_size[0] + PANEL_W, TOP_BAR + self.room_size[1] + BOTTOM_BAR)
+        dress_window()
         self.screen = pygame.display.set_mode(size)
         pygame.display.set_caption("The Adventures of Mei Lee: level editor")
         self.renderer = Renderer(self.d)

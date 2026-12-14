@@ -215,6 +215,7 @@ MeiLee/
   config.py     every setting, TOML layering, generated documentation
   font.py       the game's 5x7 pixel font
   app.py        window, fixed-timestep loop, scenes
+  icon.py       the game's icon at every size, for the windows and the built programs
   data/rooms.txt  the forty-two rooms
   data/story.txt  the backstory on the title scroll
   data/chronicle.txt  the ten pages found in books
@@ -268,14 +269,20 @@ number, such as `v0.3.0`: the workflow attaches the programs to a release for
 that tag. The programs are not code-signed (the Mac ones only "ad hoc", which
 an Apple chip insists on).
 
-The macOS builds are optional: when one fails, the others and the release go
-ahead without it. The end of a failed build's log is on the run's summary
-page, and the whole log is among its downloads.
+The macOS builds are optional: when one fails, or GitHub has no Mac free for
+it, the others and the release go ahead without it (*Re-run failed jobs* on
+the run's page tries again). The end of a failed build's log is on the run's
+summary page, and the whole log is among its downloads.
 
 `packaging/check.py` tries a finished build the way the workflow does, before
 anything is uploaded: it starts the game and the editor for a few seconds
 without a window, and checks that the editor puts `rooms.txt` next to the
 program (next to `MeiLee.app`, not inside it).
+
+The icon is drawn by `MeiLee/icon.py`: a flying kick before the great seal,
+simpler the smaller it is. The game's windows wear it, and `build.py` has it
+drawn into an `.ico` (Windows) or `.icns` (macOS) file for the program, so no
+icon files are kept in the repository.
 
 `packaging/build.py` holds the Nuitka command, so a local build is the same
 as the workflow's. Windows needs Visual Studio's C++ tools, macOS the Xcode

@@ -10,6 +10,7 @@ import pygame
 
 from .audio import Audio
 from .config import Config
+from .icon import dress_window
 from .level import Marker, Room, realm
 from .music import track_for
 from .render import SCREEN_H, SCREEN_W, Renderer
@@ -62,6 +63,7 @@ class App:
         d = sc.detail
         self.picture = ((SCREEN_W + 2 * sc.border) * d, (SCREEN_H + 2 * sc.border) * d)
         self.scale = sc.scale or fit_scale(self.picture)
+        dress_window()
         self.window = pygame.display.set_mode((round(self.picture[0] * self.scale),
                                                round(self.picture[1] * self.scale)))
         pygame.display.set_caption(sc.window_title)
