@@ -288,6 +288,7 @@ class GameState:
     visited: set[str] = field(default_factory=set)       # rooms Mei Lee has been in, for the map
     warden_defeated: bool = False
     victory_timer: float = 0.0
+    vents_set_off: dict[tuple[int, int], float] = field(default_factory=dict)   # vent -> room_time a figure stepped on
     events: list[str] = field(default_factory=list)      # for sound and tests
 
 
@@ -356,10 +357,15 @@ class Game:
         """Mei Lee has taken the last blow of this life (and lies there for a moment yet)."""
         return not self.blows_left() and not self.state.warden_defeated
 
-    def vent_burning(self, column: int) -> bool:
-        hz = self.cfg.hazards
-        phase = (self.state.room_time + (column % 3) * hz.vent_period / 3) % hz.vent_period
-        return phase < hz.vent_active
+    def vent_since(self, vent: tuple[int, int]) -> float | None:
+        """Time since a figure set the vent off, or None while it rests."""
+        start = self.state.vents_set_off.get(vent)
+        return None if start is None else self.state.room_time - start
+
+    def vent_burning(self, vent: tuple[int, int]) -> bool:
+        """The flame burns from ``vent_delay`` after a figure stepped over the vent, for ``vent_active``."""
+        since, hz = self.vent_since(vent), self.cfg.hazards
+        return since is not None and hz.vent_delay <= since < hz.vent_delay + hz.vent_active
 
     def flame_box(self, column: int, row: int) -> tuple[float, float, float, float]:
         return column * TILE + 1, (row - self.cfg.hazards.vent_height) * TILE, column * TILE + 7, row * TILE
@@ -399,6 +405,7 @@ class Game:
             self._update_enemy(enemy, dt)
         self._update_discs(dt)
         self._update_treasures(dt)
+        self._update_vents(dt)
         self._player_hazards()
         self._collect_seals()
         self._collect_treasures()
@@ -863,9 +870,24 @@ class Game:
                                                           col * TILE + 7, row * TILE + TILE)):
                     return True
         for col, row in self.vents[self.state.room]:
-            if self.vent_burning(col) and overlaps(box, self.flame_box(col, row)):
+            if self.vent_burning((col, row)) and overlaps(box, self.flame_box(col, row)):
                 return True
         return any(overlaps(box, blade.box()) for blade in self.state.blades)
+
+    def _update_vents(self, dt: float) -> None:
+        """Any figure over a resting vent sets it off; one that has burnt out and rested is ready again."""
+        s, hz = self.state, self.cfg.hazards
+        bodies = [s.player.body] + [e.body for e in s.enemies if e.mode not in (Mode.STATUE, Mode.DEFEATED)]
+        boxes = [body.box() for body in bodies]
+        for col, row in self.vents[s.room]:
+            since = self.vent_since((col, row))
+            if since is not None and since >= hz.vent_delay + hz.vent_active + hz.vent_rest:
+                del s.vents_set_off[col, row]
+                since = None
+            if since is None and any(overlaps(box, self.flame_box(col, row)) for box in boxes):
+                s.vents_set_off[col, row] = s.room_time
+            elif since is not None and since - dt < hz.vent_delay <= since:
+                s.events.append("flame")
 
     def _player_hazards(self) -> None:
         if self.player_vulnerable() and self._hazard_boxes(self.state.player.body):
@@ -1067,8 +1089,10 @@ class Game:
         return True
 
     def _vent_hot(self, col: int, row: int) -> bool:
-        """The vent's flame burns: a foe waits for it to go out before stepping into it."""
-        return self.vent_burning(col)
+        """The vent has been set off and not burnt out yet: a foe waits for it to go out before stepping on."""
+        since = self.vent_since((col, row))
+        hz = self.cfg.hazards
+        return since is not None and since < hz.vent_delay + hz.vent_active
 
     def _flame_ahead(self, enemy: Enemy, direction: int) -> bool:
         """A step on would take the foe into a burning flame that does not touch it yet."""
@@ -1623,6 +1647,7 @@ class Game:
         s = self.state
         s.visited.add(s.room)
         s.room_time = 0.0
+        s.vents_set_off.clear()
         kept = s.kept.pop(s.room, None) if self.room.persist else None
         s.enemies.clear()
         s.discs.clear()

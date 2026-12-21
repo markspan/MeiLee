@@ -64,7 +64,7 @@ moon.
 
 Behind the first gates the mountain is hollow: grottos lit by glowing
 crystals, a hot spring, the old quarry tunnels, and the forge, where the
-vents breathe fire in turn.
+vents wake under your feet and breathe fire a moment later.
 
 ![Fire vents, a Crow and a Golem in the Mountain Forge](docs/images/forge.png)
 
@@ -122,9 +122,11 @@ When a Golem crouches, it is about to leap: be in the air when it lands, or
 the quake throws her off her feet. When it lifts a barrel overhead, jump the
 barrel as it comes, or meet it with a kick and send it rolling straight back.
 
-And the mountain itself: spikes, flame vents that burn in turn, and sliding
-blades. Foes who blunder into them fall too, though they have learnt to wait
-for a flame to die down and to hop over a blade.
+And the mountain itself: spikes, sliding blades, and flame vents. A vent
+flickers when anyone steps over it and bursts into flame a third of a
+second later, so keep moving, or let a slow foe stumble onto one. Foes who
+blunder into a hazard fall too, though they have learnt to wait for a
+flame to die down and to hop over a blade.
 
 Do not count on a wall or a ledge to keep you safe for long. Mei Lee's foes
 know the monastery as well as she does: if the straight way to her is

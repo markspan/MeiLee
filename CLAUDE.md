@@ -111,7 +111,7 @@ existing games (names, characters, art, music, levels, look).
   leaps, drops and climbs are played out with the real physics (no grazing
   spikes); on her floor the kind's own think takes over. Planning is spread
   over ticks (`enemies.route_work`) and kept per room state (`_build_views`
-  makes new planners). Foes wait out a burning vent (`_vent_hot`), hop, leap
+  makes new planners). Foes wait out a vent that is set off (`_vent_hot`), hop, leap
   or back away from a blade coming at them (`_dodge_blade`). New moves for a
   kind go in `routes.Moves` and `_take_step`, never in the planner alone.
 * Fire is edge-triggered: standing = punch, moving or airborne = flying
@@ -120,6 +120,10 @@ existing games (names, characters, art, music, levels, look).
   start marker (`Game._begin_again`); seals, gates and kept foes stay. Ten
   lives, then game over. `GameState.blows` counts this life's blows.
 * Blades turn back `hazards.blade_clearance` tiles before a low ceiling.
+* Flame vents rest until a figure (Mei Lee or any awake foe) is over one
+  (`Game._update_vents`, `GameState.vents_set_off`); it flickers, burns
+  `hazards.vent_delay` later for `vent_active`, then rests `vent_rest`.
+  The flame knocks down foes as well.
 * A gate group opens when every room listing it in `unlocks` has no seals.
 * Rooms sharing a `persist` name (`level.realm`; the three summit rooms) keep
   their foes in `GameState.kept`; awake foes follow Mei Lee sideways between

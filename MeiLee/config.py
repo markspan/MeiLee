@@ -204,8 +204,9 @@ class EnemyConfig:
 class HazardConfig:
     """Spikes, flame vents and blades."""
 
-    vent_period: float = param(3.0, "One flame vent cycle.", "s")
-    vent_active: float = param(1.2, "Part of the cycle the flame burns.", "s")
+    vent_delay: float = param(0.3, "A flame vent bursts into flame this long after a figure steps over it.", "s")
+    vent_active: float = param(1.2, "How long a flame burns.", "s")
+    vent_rest: float = param(0.5, "After burning, a vent waits this long before a figure can set it off again.", "s")
     vent_height: int = param(3, "Height of a flame.", "tiles")
     blade_speed: float = param(50.0, "Speed of the sliding blades.", "px/s")
     blade_clearance: int = param(3, "A blade turns back this far before a ceiling too low to jump under (a doorway), "

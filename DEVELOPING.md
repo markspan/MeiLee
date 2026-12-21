@@ -222,11 +222,12 @@ long first search is spread over a few ticks instead of stalling one (the
 foe keeps to its old ways meanwhile).
 
 Flames and blades come and go, so they are not part of a route. Walking
-foes wait beside a vent while its flame burns (`world._vent_hot`,
-`_flame_ahead`), do not follow a blade sliding away from them, and when a
-blade comes at them (`enemies.blade_wary`) they hop or leap over it if they
-land safely, or back away (`world._dodge_blade`). The Warden and the chariot
-take no harm from either. The chariot does not plan: it races wall to wall.
+foes wait beside a vent from the moment it is set off until its flame has
+burnt out (`world._vent_hot`, `_flame_ahead`), do not follow a blade
+sliding away from them, and when a blade comes at them
+(`enemies.blade_wary`) they hop or leap over it if they land safely, or
+back away (`world._dodge_blade`). The Warden and the chariot take no harm
+from either. The chariot does not plan: it races wall to wall.
 
 ## Code
 

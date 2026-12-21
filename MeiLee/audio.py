@@ -98,6 +98,8 @@ def synthesize(rate: int) -> dict[str, np.ndarray]:
         "deflect": _mix(tone(880, 0.12, rate, "triangle", slide=0.8, decay=18, volume=0.3),
                         noise(0.08, rate, 50, 0.3, seed=12)),
         "enemy": tone(110, 0.2, rate, "triangle", slide=1.3, decay=8, volume=0.3),
+        "flame": _mix(noise(0.5, rate, 5, 0.3, seed=15),                          # a vent catching: a soft roar
+                      tone(65, 0.45, rate, "sine", slide=1.4, decay=6, volume=0.25)),
         **{f"shard {k}": _mix(tone(_note(step), 0.5, rate, "sine", decay=9, volume=0.3),     # jade on jade
                               tone(_note(step) * 2.76, 0.2, rate, "sine", decay=24, volume=0.14),
                               noise(0.02, rate, 80, 0.12, seed=20 + k))

@@ -101,7 +101,7 @@ def forge() -> None:
     for _ in range(400):
         run(g, Controls(), 1)
         hold_off(g)
-        if g.state.room_time > 1 and g.vent_burning(10) and g.vent_burning(22):
+        if g.state.room_time > 1 and any(g.vent_burning(vent) for vent in g.vents["forge"]):
             break
     run(g, Controls(fire=True), 4)
     shot("forge", g)

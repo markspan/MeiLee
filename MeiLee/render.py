@@ -171,9 +171,14 @@ class Renderer:
                 field.blit(art.ladder(), (col * tile, row * tile))
         for col, row in game.seals[room.key] - s.collected[room.key]:
             draw_seal(field, (col + 0.5) * tile, (row + 0.5) * tile, t, d)
+        hz = game.cfg.hazards
         for col, row in game.vents[room.key]:
-            if game.vent_burning(col):
-                draw_flame(field, col * tile + d, row * tile, game.cfg.hazards.vent_height * tile, tile - 2 * d, t, d)
+            since = game.vent_since((col, row))
+            if game.vent_burning((col, row)):
+                draw_flame(field, col * tile + d, row * tile, hz.vent_height * tile, tile - 2 * d, t, d)
+            elif since is not None and since < hz.vent_delay:          # catching: a flicker that grows
+                lick = (0.25 + 0.5 * since / hz.vent_delay) * tile
+                draw_flame(field, col * tile + 2 * d, row * tile, lick, tile - 4 * d, t, d)
         for blade in s.blades:
             self.blade.blit(field, blade.x * d, blade.y * d, t)
         self._draw_things(field, game, t)

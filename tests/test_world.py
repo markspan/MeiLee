@@ -68,15 +68,44 @@ def test_climbing_through_the_top_into_the_room_above() -> None:
     assert b.y == 16 * TILE and g.state.player.mode is Mode.STAND
 
 
-def test_flame_vents_burn_part_of_the_time_and_hurt() -> None:
+def test_a_flame_vent_waits_for_a_figure_then_burns_half_a_second_later() -> None:
     hz = HazardConfig()
     g = game(room("a", ["..P", "#########v###" + "#" * 27]))
-    assert g.vent_burning(9) == ((9 % 3) * hz.vent_period / 3 % hz.vent_period < hz.vent_active)
-    burning = sum(g.vent_burning(9) for _ in range(150) if g.update(Controls(), STEP) is None)
-    assert 0 < burning < 150
-    blows = g.state.blows
-    run(g, Controls(right=True), 4.0)
-    assert g.state.blows > blows
+    vent = (9, 21)
+    run(g, Controls(), 3.0)
+    assert g.vent_since(vent) is None and not g.vent_burning(vent)       # nobody passed: it rests
+    while g.vent_since(vent) is None:
+        g.update(Controls(right=True), STEP)
+    set_off, x = g.state.room_time, g.state.player.body.x
+    events = run(g, Controls(right=True), hz.vent_delay - 2 * STEP)
+    assert not g.vent_burning(vent) and "flame" not in events and "hurt" not in events
+    events = run(g, Controls(right=True), 3 * STEP)
+    assert g.vent_burning(vent) and events.count("flame") == 1
+    assert g.state.player.body.x > x and g.state.room_time - set_off >= hz.vent_delay
+
+
+def test_a_vent_burns_out_rests_and_burns_whoever_stands_on_it() -> None:
+    hz = HazardConfig()
+    g = game(room("a", ["........P", "########v####" + "#" * 27]))
+    vent = (8, 21)
+    events = run(g, Controls(), hz.vent_delay + 0.1)
+    assert "hurt" in events and events.count("flame") == 1
+    run(g, Controls(), hz.vent_active + hz.vent_rest + 2.0)
+    assert g.vent_since(vent) is None and not g.vent_burning(vent)       # knocked off: it burnt out and rests
+    g.state.player.body.x = 8.5 * TILE
+    events = run(g, Controls(), hz.vent_delay + 0.1)
+    assert events.count("flame") == 1 and g.vent_burning(vent)           # ready again for the next figure
+
+
+def test_a_foe_sets_a_vent_off_too() -> None:
+    g = game(room("a", ["P................c.", "#########v###" + "#" * 27]))
+    for _ in range(400):
+        g.update(Controls(), STEP)
+        if g.state.vents_set_off:
+            break
+    crow = g.state.enemies[0]
+    assert crow.kind is Kind.CROW and g.state.vents_set_off
+    assert abs(crow.body.x - 9.5 * TILE) < 2 * TILE
 
 
 def test_blades_slide_between_walls_and_hurt() -> None:
