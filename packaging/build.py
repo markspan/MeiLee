@@ -66,7 +66,8 @@ def nuitka_command(output_dir: Path) -> list[str]:
     if sys.platform == "win32":
         command += ["--msvc=latest", "--windows-console-mode=attach"]
     elif sys.platform == "darwin":
-        command += [f"--macos-app-name={PRODUCT}", "--macos-app-mode=gui"]
+        # The version macOS shows; it does not look at --product-version.
+        command += [f"--macos-app-name={PRODUCT}", "--macos-app-mode=gui", f"--macos-app-version={version()}"]
     return command
 
 

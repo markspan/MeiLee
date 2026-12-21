@@ -7,19 +7,22 @@ Run from the project folder after a build, or name the program::
 ``--help`` alone proves little, since it never loads the graphics. So this
 also starts the game and the level editor for a few seconds, without a
 window or sound, and looks whether the editor put ``rooms.txt`` next to the
-program. The GitHub workflow runs it before it uploads anything.
+program, and whether a Mac app carries the game's version. The GitHub
+workflow runs it before it uploads anything.
 """
 
 from __future__ import annotations
 
 import os
+import plistlib
 import signal
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-DIST = Path(__file__).resolve().parent.parent / "dist"
+from build import DIST, version
+
 PLAY_TIME = 20.0                 # how long the game and the editor must keep running (s)
 PATIENCE = 180.0                 # longest wait for a command that should end by itself (s)
 
@@ -35,6 +38,17 @@ def home_of(program: Path) -> Path:
     """The folder the player sees the program in (around the bundle on a Mac)."""
     bundle = next((parent for parent in program.parents if parent.suffix == ".app"), program)
     return bundle.parent
+
+
+def check_version(program: Path) -> None:
+    """A Mac app must show the version of ``pyproject.toml`` in its information window."""
+    info = program.parent.parent / "Info.plist"
+    if not info.exists():                                            # not a Mac app
+        return
+    shown = plistlib.loads(info.read_bytes()).get("CFBundleShortVersionString")
+    if shown != version():
+        raise SystemExit(f"the app says it is version {shown}, not {version()}")
+    print("version:", shown)
 
 
 def stop(process: subprocess.Popen[bytes]) -> None:
@@ -70,6 +84,7 @@ def main() -> None:
     own_map = home_of(program) / "rooms.txt"
     if own_map.exists():
         raise SystemExit(f"{own_map} is in the way: move your own map elsewhere first")
+    check_version(program)
     run(program, ["--help"], keeps_running=False)
     with tempfile.TemporaryDirectory() as folder:
         settings = Path(folder) / "settings.toml"
