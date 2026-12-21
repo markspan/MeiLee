@@ -170,3 +170,101 @@ def test_a_crow_does_not_hop_down_when_mei_lee_is_above_it() -> None:
     g = game(room("a", rows), overrides=("enemies.crow_entry=0",))
     events = run(g, Controls(down=True), 3.0)
     assert "hop" not in events and g.state.enemies[0].body.y == 20 * TILE
+
+
+# ------------------------------------------------------------ planned routes
+def crow_game(rows: list[str], *overrides: str):
+    return game(room("a", rows), overrides=("enemies.crow_entry=0", *overrides))
+
+
+def test_a_crow_takes_the_ladder_that_leads_to_mei_lee_not_the_nearest() -> None:
+    # The ladder near the Crow (column 30) ends on a ledge that goes nowhere; the far one reaches her.
+    rows = [".P", "##########H"] + ["..........H"] * 3 + ["..........H...............####H####"] + \
+           ["..........H...................H"] * 4 + ["..........H...................H.....c", FLOOR]
+    g = crow_game(rows)
+    p, on_dead_end = g.state.player.body, False
+    for _ in range(round(12 / STEP)):
+        g.update(Controls(down=True), STEP)
+        crow = g.state.enemies[0]
+        on_dead_end |= crow.body.grounded and crow.body.y == 15 * TILE and crow.body.x > 25 * TILE
+        if crow.mode is not Mode.CLIMB and crow.body.y == p.y and abs(crow.body.x - p.x) < 4 * TILE:
+            break
+    assert crow.body.y == p.y and abs(crow.body.x - p.x) < 4 * TILE     # up on her ledge, beside her
+    assert not on_dead_end                                              # never went up the dead end
+
+
+def test_a_crow_hops_up_onto_a_platform_with_no_ladder() -> None:
+    g = crow_game(["", ".........P", ".....========", "", ".............................c", FLOOR])
+    events, p = [], g.state.player.body
+    for _ in range(round(6 / STEP)):
+        g.update(Controls(down=True), STEP)
+        events += g.state.events
+        crow = g.state.enemies[0]
+        if crow.body.grounded and crow.body.y == p.y:
+            break
+    assert "hop" in events and crow.body.y == p.y                       # up on the platform with her
+
+
+def test_a_crow_kicks_a_barrel_out_of_a_low_passage_to_reach_mei_lee_above() -> None:
+    # A barrel blocks a passage too low to hop in; Mei Lee waits up the ladder, off the Crow's floor.
+    rows = [".P", "#####H##################################"] + ["....." + "H"] * 4 + \
+           [".....H.........###########"] + ["....." + "H"] * 3 + [".....H..............k.............c", FLOOR]
+    g = crow_game(rows, "enemies.kick_every=1")
+    events, p = [], g.state.player.body
+    for _ in range(round(12 / STEP)):
+        g.update(Controls(down=True), STEP)
+        events += g.state.events
+        crow = g.state.enemies[0]
+        if crow.mode is not Mode.CLIMB and crow.body.y == p.y:
+            break
+    assert "kick" in events
+    assert crow.body.y == p.y                                           # through the passage and up the ladder
+
+
+def test_a_crow_waits_for_a_flame_to_go_out() -> None:
+    g = crow_game([".P........................c", FLOOR[:15] + "v" + FLOOR[16:]])
+    def burning(*_: object) -> bool:                             # the flame burns for the first three seconds
+        return g.state.room_time < 3.0
+
+    g.vent_burning = g._vent_hot = burning
+    vent_right = 16 * TILE
+    events = []
+    for _ in range(round(2.9 / STEP)):
+        g.update(Controls(down=True), STEP)
+        events += g.state.events
+        crow = g.state.enemies[0]
+        assert crow.body.left >= vent_right - 1                  # it waits beside the flame
+    events += run(g, Controls(down=True), 4.0)
+    assert "knockdown" not in events
+    assert g.state.enemies[0].body.x < 12 * TILE                 # and goes on once it is out
+
+
+def test_a_crow_hops_over_a_sliding_blade() -> None:
+    g = crow_game([".P", "................b.........c", FLOOR], "enemies.crow_entry=0.5")
+    g.state.blades[0].vx = abs(g.state.blades[0].vx)             # sliding at the Crow
+    events = run(g, Controls(down=True), 5.0)
+    assert "hop" in events and "knockdown" not in events
+
+
+def test_planned_hops_still_give_mei_lee_time() -> None:
+    # Two gaps on the way: a hop, then a pause of at least enemies.hop_every before the next.
+    g = crow_game([".P", "########...######...###############c", "", "", "", FLOOR])
+    times, p = [], g.state.player.body
+    for _ in range(round(10 / STEP)):
+        g.update(Controls(down=True), STEP)
+        if "hop" in g.state.events:
+            times.append(g.state.room_time)
+    assert len(times) >= 2
+    assert all(b - a >= g.cfg.enemies.hop_every - 1e-9 for a, b in zip(times, times[1:], strict=False))
+    assert g.state.enemies[0].body.y == p.y
+
+
+def test_an_archer_goes_the_long_way_round_to_get_down_to_mei_lee() -> None:
+    # Toward her the platform ends six tiles up, too far to hop down; away from her a block is a step down.
+    rows = ["..............................t", "....................==============", "", "",
+            "..................................###", "..................................###",
+            ".P................................###", FLOOR]
+    g = game(room("a", rows), overrides=("enemies.archer_entry=0", "enemies.archer_shoot_every=999"))
+    run(g, Controls(down=True), 10.0)
+    archer = g.state.enemies[0]
+    assert archer.body.y == g.state.player.body.y and archer.body.x < 30 * TILE     # down on her floor

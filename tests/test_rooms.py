@@ -60,6 +60,20 @@ def test_the_mountain_gate_can_be_cleared_by_hand() -> None:
     assert g.state.blows == 0
 
 
+def test_in_the_mountain_gate_the_crow_climbs_both_vines_to_reach_mei_lee_up_high() -> None:
+    g = Game(load_config(overrides=["enemies.crow_entry=0", "enemies.golem_wake_range=-1"]), load_rooms(),
+             start=("gate", 29, 8))                     # on the high platform, well away from the vines
+    p, climbs, was = g.state.player.body, 0, Mode.STAND
+    for _ in range(round(10 / STEP)):
+        g.update(Controls(down=True), STEP)
+        crow = next(e for e in g.state.enemies if e.kind.name == "CROW")
+        climbs += crow.mode is Mode.CLIMB and was is not Mode.CLIMB
+        was = crow.mode
+        if crow.mode is not Mode.CLIMB and crow.body.y == p.y:
+            break
+    assert climbs == 2 and crow.body.y == p.y
+
+
 def test_the_spike_pits_can_be_jumped() -> None:
     for key, spikes_from in (("grove", 15), ("falls", 10)):
         g = start(key)

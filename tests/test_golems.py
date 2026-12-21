@@ -121,3 +121,28 @@ def test_golem_spawns_need_room_for_their_size() -> None:
     problems = validate(rooms(room("a", ["##########", "", "", "", "P...g", FLOOR])))
     assert any("golem at 4,20 has no room to stand" in p for p in problems)
     assert rooms_file().exists()
+
+
+# ------------------------------------------------------------ planned routes
+def test_a_golem_leaps_a_spike_pit_to_reach_mei_lee() -> None:
+    g = game(room("a", [".....P........^^^............g", FLOOR]), overrides=(*GOLEM_NOW, *NO_BARRELS))
+    golem = golem_of(g)
+    events = run(g, Controls(down=True), 8.0)
+    assert "leap" in events and "knockdown" not in events
+    assert golem.body.x < 14 * TILE and golem.body.y == g.state.player.body.y       # across, on her floor
+
+
+def test_a_golem_leaps_onto_a_step_and_on_up_to_mei_lee() -> None:
+    # Her platform is too high for one leap from the floor; the block to the right is a step on the way.
+    rows = [".......P", ".....=====================", "", "", "", "", "............................######",
+            "............................######", "............................######",
+            "............................######...g", FLOOR]
+    g = game(room("a", rows), overrides=(*GOLEM_NOW, *NO_BARRELS))
+    golem = golem_of(g)
+    p, leaps = g.state.player.body, 0
+    for _ in range(round(14 / STEP)):
+        g.update(Controls(down=True), STEP)
+        leaps += g.state.events.count("leap")
+        if golem.body.grounded and golem.body.y == p.y:
+            break
+    assert leaps >= 2 and golem.body.y == p.y                           # up on the platform with her

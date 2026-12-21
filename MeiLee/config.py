@@ -178,11 +178,23 @@ class EnemyConfig:
     hop_jump: float = param(200.0, "Upward speed of a foe's hop over a crate, barrel, step or gap "
                                    "(Crows, archers, the Warden; Golems leap).", "px/s")
     hop_speed: float = param(70.0, "Sideways speed held through a foe's hop.", "px/s")
-    hop_drop: int = param(4, "A foe hops down from a crate or ledge onto ground at most this far below, when "
-                             "Mei Lee is not above it.", "tiles")
+    hop_drop: int = param(4, "A Crow, an archer or the Warden hops or steps down from a crate or ledge onto "
+                             "ground at most this far below (unplanned, only when Mei Lee is not above it).",
+                          "tiles")
     hop_every: float = param(0.8, "Least time between a foe's hops (also after finding no safe hop).", "s")
     kick_every: float = param(3.0, "Least time between barrels a Crow, archer or the Warden kicks at Mei Lee; "
                                    "0 for none.", "s")
+    route_every: float = param(0.5, "A foe that cannot walk straight to Mei Lee plans its way to her floor "
+                                    "again this often (walking, climbing, hopping, dropping, kicking barrels "
+                                    "aside).", "s")
+    route_search: int = param(3000, "Most places a foe weighs when it plans its way to Mei Lee.", "places")
+    route_work: int = param(4, "Places a kind of foe works out the ways on from in one tick when it plans; the "
+                               "rest wait for the next ticks, so planning never stalls the game.", "places/tick")
+    golem_leap_choices: int = param(3, "Sideways speeds a Golem weighs for a planned leap, evenly from its "
+                                       "walking speed to golem_leap_speed.", "speeds")
+    blade_wary: int = param(16, "A foe sees a sliding blade coming at it this close (a Golem adds the way the "
+                                "blade slides while it crouches to leap): it hops or leaps over the blade, or "
+                                "backs away; it does not follow one sliding away from it.", "px")
     follow_delay: float = param(0.8, "In rooms that keep their foes (the summit), the least time an awake "
                                      "foe takes to follow Mei Lee into the next room.", "s")
     disc_speed: float = param(120.0, "Speed of the Dragon Warden's fireballs.", "px/s")

@@ -21,7 +21,7 @@ existing games (names, characters, art, music, levels, look).
 * The package is `MeiLee` (as the owner asked, not PEP 8 lowercase); the
   game is "The Adventures of Mei Lee", the hero "Mei Lee" in prose.
 * Every tunable value goes in `config.py` with doc and unit.
-* Rules stay free of pygame (`world.py`, `items.py`, `physics.py`,
+* Rules stay free of pygame (`world.py`, `routes.py`, `items.py`, `physics.py`,
   `level.py`, `animation.py`), so they are tested headless.
 * No em-dashes in prose or messages.
 * `ruff check .` and `pytest` before committing. After editing rooms,
@@ -104,6 +104,16 @@ existing games (names, characters, art, music, levels, look).
   played out on the sealed view lands safely, down off a crate or ledge
   only when Mei Lee is not above (`_hop`, `_hop_landing`,
   `enemies.hop_*`). The chariot smashes crates and bowls barrels on ahead.
+* Off Mei Lee's floor, Crows, Golems, archers and the Warden plan a route to
+  it (`world._follow_route`, `routes.Planner` on the sealed view, moves per
+  kind from `world._moves`): walk, kick barrels aside, climb (Crows), hop and
+  step down `enemies.hop_drop` (hoppers), leap and drop (Golems). Hops,
+  leaps, drops and climbs are played out with the real physics (no grazing
+  spikes); on her floor the kind's own think takes over. Planning is spread
+  over ticks (`enemies.route_work`) and kept per room state (`_build_views`
+  makes new planners). Foes wait out a burning vent (`_vent_hot`), hop, leap
+  or back away from a blade coming at them (`_dodge_blade`). New moves for a
+  kind go in `routes.Moves` and `_take_step`, never in the planner alone.
 * Fire is edge-triggered: standing = punch, moving or airborne = flying
   kick. Jump needs a fresh press of up; holding up climbs.
 * Thirty blows (`game.blows_per_life`) cost a life and send Mei Lee back to the

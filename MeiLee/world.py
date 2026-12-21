@@ -52,6 +52,7 @@ from .physics import (
     supports,
     tile_box,
 )
+from .routes import SPIKE_INSET, How, Moves, Planner, Step, spiked
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,7 +113,6 @@ CHARIOT_AIM = 26.0             # ... and this high above the chariot's wheels (p
 CHARIOT_MARGIN = 12.0          # the chariot turns this close to the room's edges (px)
 SAME_LEVEL = 6.0               # feet closer than this count as the same floor (px)
 EPS_X = 0.01                   # sideways tolerance when lining up with a net column (px)
-SPIKE_INSET = 3                # spikes hurt only in the lower part of their tile (px)
 DISC_HALF = (3.0, 2.0)         # half width and half height of a disc (px)
 BLADE_HALF = 3.0               # half size of a blade (px)
 FRICTION = 6.0                 # decay rate of knock-back speed (1/s)
@@ -121,6 +121,7 @@ HOPPERS = frozenset({Kind.CROW, Kind.ARCHER, Kind.WARDEN})  # foes that hop obst
 HOP_LOOKAHEAD = 1.5            # how long a planned hop is played out before giving up (s)
 HOP_STEP = 1 / 50              # time step of that play-out (s): the game's own
 BARREL_RANGE = 56.0            # a Golem rolls barrels at Mei Lee only when she is further away than this (px)
+ALIGN = 1.5                    # a foe lines up this closely with the place it hops, leaps or climbs from (px)
 
 
 def jump_rows(cfg: Config) -> int:
@@ -203,6 +204,9 @@ class Enemy:
     barrel_timer: float = 0.0   # time until the next barrel it rolls or kicks
     hop_timer: float = 0.0      # time until it may hop again
     leap_vx: float = 0.0        # Golems: sideways speed held through a leap (px/s)
+    planned_vx: float = 0.0     # Golems: sideways speed of the leap its route calls for (0: aim at Mei Lee)
+    route: list[Step] = field(default_factory=list)   # its way to Mei Lee's floor, when it is not on it
+    route_timer: float = 0.0    # time until it plans that way again
 
 
 Pending = tuple[Kind, int, int, float]      # a foe still to appear: kind, column, row, when (room time, s)
@@ -950,6 +954,7 @@ class Game:
         enemy.leap_timer = max(0.0, enemy.leap_timer - dt)
         enemy.barrel_timer = max(0.0, enemy.barrel_timer - dt)
         enemy.hop_timer = max(0.0, enemy.hop_timer - dt)
+        enemy.route_timer = max(0.0, enemy.route_timer - dt)
         if enemy.mode is Mode.STATUE:
             self._statue_watch(enemy)
             return
@@ -988,7 +993,9 @@ class Game:
                 else:
                     enemy.mode, enemy.anim, b.vx = Mode.STAND, 0.0, 0.0
         else:
-            if b.grounded:
+            if b.grounded and self._dodge_blade(enemy):
+                pass
+            elif b.grounded:
                 if enemy.kind is Kind.WARDEN:
                     self._warden_think(enemy, dt)
                 elif enemy.kind is Kind.ARCHER:
@@ -1032,20 +1039,206 @@ class Game:
             b.vx, enemy.mode = 0.0, Mode.STAND
             if enemy.kind in HOPPERS and not self._kick_barrel(enemy, direction, probe, row - 1):
                 self._hop(enemy, direction)
+        elif self._flame_ahead(enemy, direction) or self._blade_ahead(enemy, direction):
+            b.vx, enemy.mode = 0.0, Mode.STAND                     # wait for the flame to go out, or the blade
         else:
             b.vx, enemy.mode = direction * speed, Mode.RUN
 
     def _kick_barrel(self, enemy: Enemy, direction: int, col: int, row: int) -> bool:
         """A standing barrel in the way, with Mei Lee beyond it on this floor: send it rolling at her."""
-        e, b, pb = self.cfg.enemies, enemy.body, self.state.player.body
-        if (self.enemy_view.kind(col, row) is not Tile.BARREL or e.kick_every <= 0 or enemy.barrel_timer > 0
-                or abs(pb.y - b.y) > SAME_LEVEL or (pb.x - b.x) * direction <= 0 or not self.player_vulnerable()):
+        b, pb = enemy.body, self.state.player.body
+        if abs(pb.y - b.y) > SAME_LEVEL or (pb.x - b.x) * direction <= 0 or not self.player_vulnerable():
+            return False
+        return self._kick_aside(enemy, direction, col, row)
+
+    def _kick_aside(self, enemy: Enemy, direction: int, col: int, row: int) -> bool:
+        """Send a standing barrel in the way rolling on ahead (a Golem rolls it, the rest kick it)."""
+        e = self.cfg.enemies
+        every = e.golem_barrel_every if enemy.kind is Kind.GOLEM else e.kick_every
+        if self.enemy_view.kind(col, row) is not Tile.BARREL or every <= 0 or enemy.barrel_timer > 0:
             return False
         self._roll_barrel(col, row, direction, hostile=True)
-        enemy.barrel_timer = e.kick_every
-        enemy.mode, enemy.timer, enemy.anim, enemy.action = Mode.STRIKE, STRIKE_SHOW_TIME * 2, 0.0, "kick"
-        self.state.events.append("kick")
+        enemy.barrel_timer = every
+        enemy.body.facing, enemy.body.vx = direction, 0.0
+        enemy.mode, enemy.timer, enemy.anim = Mode.STRIKE, STRIKE_SHOW_TIME * 2, 0.0
+        enemy.action = "barrel" if enemy.kind is Kind.GOLEM else "kick"
+        if enemy.kind is not Kind.GOLEM:
+            self.state.events.append("kick")
         return True
+
+    def _vent_hot(self, col: int, row: int) -> bool:
+        """The vent's flame burns: a foe waits for it to go out before stepping into it."""
+        return self.vent_burning(col)
+
+    def _flame_ahead(self, enemy: Enemy, direction: int) -> bool:
+        """A step on would take the foe into a burning flame that does not touch it yet."""
+        b = enemy.body
+        here, ahead = b.box(), (b.left + direction * 2, b.top, b.right + direction * 2, b.y)
+        return any(self._vent_hot(col, row) and overlaps(ahead, self.flame_box(col, row))
+                   and not overlaps(here, self.flame_box(col, row)) for col, row in self.vents[self.state.room])
+
+    def _blades_near(self, enemy: Enemy, reach: float) -> list[tuple[Blade, int]]:
+        """Blades on the foe's floor no further than ``reach`` from it, with the side each is on."""
+        b, near = enemy.body, []
+        for blade in self.state.blades:
+            _, top, _, bottom = blade.box()
+            if top < b.y and bottom > b.top and abs(blade.x - b.x) - b.half_width - BLADE_HALF <= reach:
+                near.append((blade, 1 if blade.x > b.x else -1))
+        return near
+
+    def _blade_ahead(self, enemy: Enemy, direction: int) -> bool:
+        """A blade close ahead slides on the way the foe is going: it would only catch up with it."""
+        return any(side == direction and blade.vx * direction > 0
+                   for blade, side in self._blades_near(enemy, self.cfg.enemies.blade_wary))
+
+    def _dodge_blade(self, enemy: Enemy) -> bool:
+        """A blade comes sliding at the foe: hop or leap over it, or back away. False when none comes."""
+        e, b = self.cfg.enemies, enemy.body
+        if enemy.kind in (Kind.WARDEN, Kind.CHARIOT):
+            return False                                         # flames and blades cannot hurt these
+        wary = e.blade_wary + (self.cfg.hazards.blade_speed * e.golem_crouch if enemy.kind is Kind.GOLEM else 0)
+        coming = [side for blade, side in self._blades_near(enemy, wary) if blade.vx * side < 0]
+        if not coming:
+            return False
+        side = coming[0]
+        b.facing = side
+        if enemy.kind in HOPPERS and self._hop(enemy, side):
+            return True
+        if enemy.kind is Kind.GOLEM and enemy.leap_timer <= 0:
+            planner = self.planner(enemy.kind)
+            here = planner.foothold(b.x, b.y)
+            if here is not None and planner.hop(here, side * e.golem_speed, e.golem_jump):
+                enemy.planned_vx = side * e.golem_speed
+                self._begin(enemy, "leap", e.golem_crouch)
+                return True
+        speed = {Kind.CROW: e.crow_speed, Kind.GOLEM: e.golem_speed, Kind.ARCHER: e.archer_speed}[enemy.kind]
+        self._walk(enemy, -side, speed)
+        b.facing = side
+        return True
+
+    # ------------------------------------------------------------- routes
+    def _moves(self, kind: Kind) -> Moves:
+        """What this kind of foe can do on its way to Mei Lee."""
+        e, p = self.cfg.enemies, self.cfg.player
+        hw, height = SIZES[kind]
+        if kind is Kind.GOLEM:
+            n = max(1, e.golem_leap_choices)
+            speeds = [e.golem_speed + (e.golem_leap_speed - e.golem_speed) * i / max(1, n - 1) for i in range(n)]
+            return Moves(hw, height, e.golem_speed, p.gravity, p.max_fall,
+                         hops=tuple((v, e.golem_jump) for v in speeds), leap=True,
+                         hop_pause=e.golem_crouch + e.golem_leap_every / 2, drop=ROWS,
+                         kick=e.golem_barrel_every / 2 if e.golem_barrel_every > 0 else 0.0)
+        speed = {Kind.CROW: e.crow_speed, Kind.ARCHER: e.archer_speed, Kind.WARDEN: e.warden_speed}[kind]
+        return Moves(hw, height, speed, p.gravity, p.max_fall, hops=((e.hop_speed, e.hop_jump),),
+                     hop_pause=e.hop_every / 2, hop_drop=e.hop_drop, drop=e.hop_drop,
+                     climb_speed=e.crow_climb if kind is Kind.CROW else 0.0, climb_width=p.climb_width,
+                     kick=e.kick_every / 2 if e.kick_every > 0 else 0.0)
+
+    def planner(self, kind: Kind) -> Planner:
+        """The ways this kind of foe can take in the room as it is now."""
+        work = self.cfg.enemies.route_work
+        if self._work_time != self.state.time:                  # a new tick: each planner may work again
+            self._work_time = self.state.time
+            for each in self._planners.values():
+                each.work = work
+        planner = self._planners.get(kind)
+        if planner is None:
+            planner = self._planners[kind] = Planner(self.enemy_view, self._moves(kind), self.cfg.hazards.vent_height,
+                                                     work)
+        return planner
+
+    def _follow_route(self, enemy: Enemy, speed: float) -> bool:
+        """Make for Mei Lee's floor along a planned route when walking straight at her would not get there.
+
+        False when the foe is on her floor already, or knows no way there: its own ways take over then.
+        """
+        planner, e = self.planner(enemy.kind), self.cfg.enemies
+        here, there = self._footholds(enemy)
+        if here is None or there is None or here in planner.segment(there):
+            enemy.route = []
+            return False
+        route = enemy.route
+        while route and here == route[0].end and (route[0].how is not How.WALK or self._arrived(enemy, route)):
+            route.pop(0)
+        on_way = bool(route) and (here == route[0].start or (route[0].how is How.WALK and here == route[0].end))
+        if on_way and (planner.x(route[0].start) is None or planner.x(route[0].end) is None):
+            on_way = False                       # planned in another room, or before this one changed
+        if not on_way or enemy.route_timer <= 0:
+            enemy.route = route = planner.route(here, planner.segment(there), e.route_search) or []
+            enemy.route_timer = 0.0 if planner.unfinished else e.route_every     # unfinished: go on next tick
+            if not route:
+                return False
+        self._take_step(enemy, route, speed)
+        return True
+
+    def _footholds(self, enemy: Enemy) -> tuple[tuple[int, int] | None, tuple[int, int] | None]:
+        """The places the foe and Mei Lee stand on (or above), as the foe's planner sees them."""
+        planner, b, pb = self.planner(enemy.kind), enemy.body, self.state.player.body
+        return planner.foothold(b.x, b.y), planner.foothold(pb.x, pb.y)
+
+    def _below_her(self, enemy: Enemy) -> bool:
+        """Mei Lee is up on something (a barrel, a ladder, mid-jump) over the foe's own floor."""
+        here, there = self._footholds(enemy)
+        return here is not None and there is not None and here in self.planner(enemy.kind).segment(there)
+
+    def _arrived(self, enemy: Enemy, route: list[Step]) -> bool:
+        """At the end of the walk that starts the route: lined up, if a hop, leap or climb comes next."""
+        step, b = route[0], enemy.body
+        x = self.planner(enemy.kind).x(step.end)
+        assert x is not None
+        direction = step.end[0] - step.start[0]
+        nxt = route[1] if len(route) > 1 else None
+        if nxt is not None and nxt.how is How.WALK and nxt.end[0] - nxt.start[0] == direction:
+            return (b.x - x) * direction >= -ALIGN              # walking on: no need to stop
+        if abs(b.x - x) <= ALIGN:
+            b.x = x
+            return True
+        return False
+
+    def _take_step(self, enemy: Enemy, route: list[Step], speed: float) -> None:
+        """Walk, kick, wait, hop, leap or climb as the first leg of the route says."""
+        step, b, e = route[0], enemy.body, self.cfg.enemies
+        planner = self.planner(enemy.kind)
+        start = planner.x(step.start)
+        target = planner.x(step.end) if step.how is How.WALK else start
+        assert start is not None and target is not None
+        if step.how is How.DROP:
+            self._stride(enemy, 1 if step.vx > 0 else -1, speed)
+            return
+        if step.how is How.WALK or abs(b.x - target) > ALIGN:
+            if abs(b.x - target) > EPS:
+                self._stride(enemy, 1 if target > b.x else -1, speed)
+            else:
+                b.vx, enemy.mode = 0.0, Mode.STAND
+            return
+        b.x, b.vx, enemy.mode = target, 0.0, Mode.STAND             # lined up: take off
+        if step.how is How.CLIMB:
+            b.x, enemy.mode, enemy.climb_dir = ladder_x(step.start[0]), Mode.CLIMB, round(step.vx)
+            b.half_width = self.cfg.player.climb_width / 2
+            route.pop(0)
+        elif step.how is How.HOP and enemy.hop_timer <= 0:
+            b.facing = 1 if step.vx > 0 else -1
+            b.vx, b.vy, b.grounded, b.apex = step.vx, -e.hop_jump, False, b.y
+            enemy.leap_vx, enemy.mode, enemy.anim, enemy.action = step.vx, Mode.AIR, 0.0, ""
+            enemy.hop_timer = e.hop_every
+            self.state.events.append("hop")
+        elif step.how is How.LEAP and enemy.leap_timer <= 0:
+            b.facing, enemy.planned_vx = (1 if step.vx > 0 else -1), step.vx
+            self._begin(enemy, "leap", e.golem_crouch)
+
+    def _stride(self, enemy: Enemy, direction: int, speed: float) -> None:
+        """One step of a planned walk: wait for a flame, kick a barrel aside, or walk on."""
+        b, view = enemy.body, self.enemy_view
+        b.facing = direction
+        probe = math.floor((b.x + direction * (b.half_width + 1)) / TILE)
+        row = round(b.y / TILE)
+        if view.kind(probe, row - 1) is Tile.BARREL:
+            if not self._kick_aside(enemy, direction, probe, row - 1):
+                b.vx, enemy.mode = 0.0, Mode.STAND             # wait until it can kick again
+        elif self._flame_ahead(enemy, direction) or self._blade_ahead(enemy, direction):
+            b.vx, enemy.mode = 0.0, Mode.STAND
+        else:
+            b.vx, enemy.mode = direction * speed, Mode.RUN
 
     def _hop(self, enemy: Enemy, direction: int) -> bool:
         """Hop forward if the arc lands on firm, safe ground at least a tile on.
@@ -1069,12 +1262,16 @@ class Game:
         return True
 
     def _hop_landing(self, b: Body, direction: int) -> Body | None:
-        """Where a hop from here would come down (played out on the sealed view), or None."""
+        """Where a hop from here would come down (played out on the sealed view), or None if it never
+        lands or grazes spikes on the way."""
         e, p = self.cfg.enemies, self.cfg.player
         trial = replace(b, vx=direction * e.hop_speed, vy=-e.hop_jump, grounded=False, apex=b.y)
         for _ in range(round(HOP_LOOKAHEAD / HOP_STEP)):
             trial.vx = direction * e.hop_speed
-            if move(trial, self.enemy_view, HOP_STEP, p.gravity, p.max_fall).landed:
+            landed = move(trial, self.enemy_view, HOP_STEP, p.gravity, p.max_fall).landed
+            if spiked(self.enemy_view, trial):
+                return None
+            if landed:
                 return trial
         return None
 
@@ -1104,6 +1301,8 @@ class Game:
         b, pb, e = enemy.body, self.state.player.body, self.cfg.enemies
         speed = e.crow_speed if enemy.kind is Kind.CROW else e.golem_speed
         dx = pb.x - b.x
+        if (abs(pb.y - b.y) <= SAME_LEVEL and self._try_windup(enemy)) or self._follow_route(enemy, speed):
+            return
         if abs(pb.y - b.y) <= SAME_LEVEL:
             if self._try_windup(enemy):
                 return
@@ -1112,7 +1311,7 @@ class Game:
             else:
                 b.facing, b.vx, enemy.mode = (1 if dx >= 0 else -1), 0.0, Mode.STAND
             return
-        if enemy.kind is Kind.CROW:
+        if enemy.kind is Kind.CROW and not self._below_her(enemy):
             target = self._choose_ladder(enemy)
             if target is not None:
                 col, direction = target
@@ -1133,6 +1332,8 @@ class Game:
         b, pb, e, view = enemy.body, self.state.player.body, self.cfg.enemies, self.enemy_view
         dx, rise = pb.x - b.x, b.y - pb.y
         direction = 1 if dx > 0 else -1
+        if (abs(rise) <= SAME_LEVEL and self._try_windup(enemy)) or self._follow_route(enemy, e.golem_speed):
+            return
         if abs(rise) <= SAME_LEVEL:
             if self._try_windup(enemy):
                 return
@@ -1195,6 +1396,8 @@ class Game:
         vx = max(-e.golem_leap_speed, min(e.golem_leap_speed, dx / flight))
         if abs(vx) < e.golem_speed:
             vx = math.copysign(e.golem_speed, dx or b.facing)
+        if enemy.planned_vx:
+            vx, enemy.planned_vx = enemy.planned_vx, 0.0                # the leap its route calls for
         b.vx, b.vy, b.grounded, b.apex = vx, -e.golem_jump, False, b.y
         b.facing = 1 if vx > 0 else -1
         enemy.leap_vx = vx
@@ -1307,6 +1510,8 @@ class Game:
             self.state.events.append("throw")
             enemy.mode, enemy.timer, enemy.anim, b.vx = Mode.STRIKE, STRIKE_SHOW_TIME * 2, 0.0, 0.0
             return
+        if self._follow_route(enemy, e.warden_speed):
+            return
         if abs(dx) > e.warden_keep_away:
             self._walk(enemy, b.facing, e.warden_speed)
         else:
@@ -1329,6 +1534,8 @@ class Game:
                                          "bolt"))
             self.state.events.append("shoot")
             enemy.mode, enemy.timer, enemy.anim, b.vx = Mode.STRIKE, STRIKE_SHOW_TIME * 2, 0.0, 0.0
+            return
+        if self._follow_route(enemy, e.archer_speed):
             return
         if abs(dx) > e.archer_keep_away:
             self._walk(enemy, b.facing, e.archer_speed)
@@ -1409,6 +1616,8 @@ class Game:
         cleared = s.cleared[s.room]
         self.view = RoomView(self.room, s.collected[s.room], s.open_groups, cleared=cleared)
         self.enemy_view = RoomView(self.room, s.collected[s.room], s.open_groups, sealed=True, cleared=cleared)
+        self._planners: dict[Kind, Planner] = {}            # worked out again for the room as it is now
+        self._work_time = -1.0                               # the tick the planners were last given work
 
     def _enter_room(self) -> None:
         s = self.state

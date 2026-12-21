@@ -123,7 +123,13 @@ the quake throws her off her feet. When it lifts a barrel overhead, jump the
 barrel as it comes, or meet it with a kick and send it rolling straight back.
 
 And the mountain itself: spikes, flame vents that burn in turn, and sliding
-blades. Foes who blunder into them fall too.
+blades. Foes who blunder into them fall too, though they have learnt to wait
+for a flame to die down and to hop over a blade.
+
+Do not count on a wall or a ledge to keep you safe for long. Mei Lee's foes
+know the monastery as well as she does: if the straight way to her is
+barred they find another, up the far ladder, over the gap, down off the
+ledge and round, kicking a barrel out of the way if they must.
 
 ## Things to find
 

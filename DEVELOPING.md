@@ -183,6 +183,51 @@ counted as ceiling); it lists those that lack it, and they should go. Blades
 turn back by themselves a few tiles before a low doorway
 (`hazards.blade_clearance`). The editor's F5 runs all these checks.
 
+## Foes
+
+Each kind of foe has its own way of fighting (`world._fighter_think`,
+`_golem_think`, `_archer_think`, `_warden_think`, `_chariot_think`), and
+they share one way of getting about. When a Crow, Golem, archer or the
+Warden is not on Mei Lee's floor (the floor she stands on, or is above,
+that it could walk to from where it stands), it plans a route to that floor
+(`world._follow_route`) with `routes.Planner`, on the room as foes see it
+(the sealed `RoomView`). The planner knows only the moves the kind has
+(`world._moves`):
+
+* everyone walks, and kicks a standing barrel out of its way (Golems roll
+  it) when kicking is switched on (`enemies.kick_every`,
+  `enemies.golem_barrel_every`);
+* Crows climb ladders, nets and vines;
+* Crows, archers and the Warden hop (`enemies.hop_jump`, `hop_speed`) and
+  step or hop down no more than `enemies.hop_drop` tiles;
+* Golems leap, weighing `enemies.golem_leap_choices` sideways speeds, and
+  drop off ledges of any height.
+
+Places are tile columns on floor rows where the foe's body fits. Hops,
+leaps, drops and climbs are played out with the game's own physics, so a
+planned hop lands where the real one will, and one that would graze spikes
+on the way is no way at all. The search (A* by time, at most
+`enemies.route_search` places) gives the quickest way; the foe follows it
+leg by leg, lining up exactly with the place it hops, leaps or climbs from,
+and plans again every `enemies.route_every` seconds or as soon as it is off
+the route (knocked back, say). On Mei Lee's floor the kind's own ways take
+over again, so a foe's blows and its rhythm are as before: hops still keep
+`enemies.hop_every` apart and leaps `enemies.golem_leap_every`.
+
+The planner works out the ways on from a place only when a search gets
+there, and keeps them until the room changes (a crate smashed, a barrel
+rolled, a gate opened); a search that finds no way is remembered for as long.
+Each kind may work out at most `enemies.route_work` new places a tick, so a
+long first search is spread over a few ticks instead of stalling one (the
+foe keeps to its old ways meanwhile).
+
+Flames and blades come and go, so they are not part of a route. Walking
+foes wait beside a vent while its flame burns (`world._vent_hot`,
+`_flame_ahead`), do not follow a blade sliding away from them, and when a
+blade comes at them (`enemies.blade_wary`) they hop or leap over it if they
+land safely, or back away (`world._dodge_blade`). The Warden and the chariot
+take no harm from either. The chariot does not plan: it races wall to wall.
+
 ## Code
 
 ```
@@ -190,6 +235,7 @@ MeiLee/
   level.py      tile legend, room file format, validation
   physics.py    bodies on tiles: gravity, walls, one-way platforms, ladders
   world.py      the rules: Mei Lee, enemies, hazards, seals, gates, rooms (no pygame)
+  routes.py     how foes plan their way to Mei Lee with the moves they have (no pygame)
   animation.py  which pose and frame a figure shows (pure)
   poses.py      skeletons: joint angles to joint positions, run and walk cycles, cloth
   raster.py     lit shapes to pixel art: tones, contact shadows, outlines
