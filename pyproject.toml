@@ -19,7 +19,19 @@ dev = ["pytest>=8", "ruff>=0.5"]
 meilee = "MeiLee.__main__:main"
 
 [tool.setuptools]
-packages = ["MeiLee"]
+packages = [
+    "MeiLee",
+    "MeiLee.ambience",
+    "MeiLee.editor",
+    "MeiLee.ending",
+    "MeiLee.figures",
+    "MeiLee.interiors",
+    "MeiLee.level",
+    "MeiLee.render",
+    "MeiLee.scenery",
+    "MeiLee.vistas",
+    "MeiLee.world",
+]
 
 [tool.setuptools.package-data]
 MeiLee = ["data/*.txt"]

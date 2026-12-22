@@ -106,7 +106,7 @@ class Moves:
 class _Kickable:
     """The room with every barrel standing on a floor taken away (a foe that kicks walks through them)."""
 
-    def __init__(self, view: TileView):
+    def __init__(self, view: TileView) -> None:
         self.base = view
         self.gone = {(c, r) for r in range(ROWS) for c in range(COLUMNS)
                      if view.kind(c, r) is Tile.BARREL and view.kind(c, r + 1) in FLOOR - {Tile.BARREL, Tile.CRATE}

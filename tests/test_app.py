@@ -57,8 +57,8 @@ def test_status_line_map_title_and_ending_draw() -> None:
 def test_static_rooms_are_kept_for_a_few_rooms_only() -> None:
     renderer = Renderer(detail=1)
     for key in list(ROOMS)[:10]:
-        renderer.static(ROOMS[key])
-    assert len(renderer._static) <= 6
+        renderer.room.static(ROOMS[key])
+    assert len(renderer.room._static) <= 6
 
 
 def test_window_fits_the_screen() -> None:

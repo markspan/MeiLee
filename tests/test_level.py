@@ -11,7 +11,7 @@ from MeiLee.levelcheck import check
 
 def test_the_game_rooms_are_valid() -> None:
     game_rooms = load_rooms()
-    assert len(game_rooms) == 42
+    assert len(game_rooms) == 50                     # eight on the river, 42 in the monastery
     assert validate(game_rooms) == []
     for r in game_rooms.values():
         assert len(r.rows) == ROWS and all(len(line) == COLUMNS for line in r.rows)
@@ -20,7 +20,8 @@ def test_the_game_rooms_are_valid() -> None:
 def test_the_game_can_be_finished() -> None:
     report = check(load_rooms())
     assert report.finishable, report.seals_missed
-    assert set(report.opened) == set("ABCDEFGIJKLMN")
+    assert set(report.opened) == set("ABCDEFGIJKLMNO")
+    assert report.opened[0] == "O"                   # first the river gate
     assert report.opened[-1] == "N"                  # the summit opens last
 
 

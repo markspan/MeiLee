@@ -11,8 +11,8 @@ import pytest
 from MeiLee.ambience import backdrop_scene, room_scene
 from MeiLee.config import BackdropConfig
 from MeiLee.level import load_rooms
+from MeiLee.palette import PALETTES
 from MeiLee.render import Renderer
-from MeiLee.scenery import PALETTES
 
 pygame.init()
 ROOMS = load_rooms()
@@ -60,19 +60,20 @@ def test_volcanoes_follow_their_chance() -> None:
 
 def test_still_backdrops_when_animation_is_off() -> None:
     renderer = Renderer(detail=1, backdrops=dataclasses.replace(CFG, animate=False))
-    scene = renderer.static(ROOMS["gate"])
+    scene = renderer.room.static(ROOMS["gate"])
     a, b = pygame.Surface((320, 176)), pygame.Surface((320, 176))
-    renderer._scene(a, scene, 0.0)
-    renderer._scene(b, scene, 9.0)
+    renderer.kit.scene(a, scene, 0.0)
+    renderer.kit.scene(b, scene, 9.0)
     assert (pygame.surfarray.array3d(a) == pygame.surfarray.array3d(b)).all()
 
 
 # ------------------------------------------------------------ close backdrops (vistas)
 def test_every_backdrop_a_room_may_name_has_a_painter() -> None:
     from MeiLee.level import BACKDROPS
+    from MeiLee.riverside import RIVERSIDE
     from MeiLee.vistas import VISTAS
 
-    assert set(BACKDROPS) == {"mountains", "temple"} | set(VISTAS)
+    assert set(BACKDROPS) == {"mountains", "temple"} | set(VISTAS) | set(RIVERSIDE)
 
 
 @pytest.mark.parametrize("theme", [t for t, p in PALETTES.items() if p.kind == "sky"])

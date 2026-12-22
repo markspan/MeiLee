@@ -6,13 +6,17 @@ props can share them without importing each other.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 Colour = tuple[int, int, int]
+Tint = Callable[[Colour], Colour]        # how a colour looks in some light
 
 
 @dataclass(frozen=True, slots=True)
 class Palette:
+    """The colours of one theme."""
+
     kind: str                     # "sky", "cave" or "hall": what the backdrop shows
     top: Colour                   # backdrop gradient, top and bottom
     bottom: Colour
@@ -28,6 +32,7 @@ class Palette:
     light: Colour                 # sun, moon, crystals or window light
     stars: bool = False
     snowfall: bool = False
+    rain: bool = False            # a drizzle, with banks of mist on the water
 
 
 PALETTES = {
@@ -52,6 +57,9 @@ PALETTES = {
     "night": Palette("sky", (6, 8, 30), (48, 48, 96), (42, 42, 80), (22, 24, 50), (108, 112, 140),
                      (60, 62, 86), (222, 230, 246), "snow", (126, 94, 62), (132, 106, 78), "wood",
                      (242, 238, 212), stars=True),
+    "mist": Palette("sky", (98, 110, 128), (188, 194, 198), (140, 150, 162), (92, 104, 112), (126, 126, 130),
+                    (78, 80, 88), (102, 120, 90), "grass", (124, 102, 82), (120, 134, 94), "bamboo",
+                    (222, 226, 226), rain=True),
 }
 
 
@@ -61,3 +69,11 @@ def mix(a: Colour, b: Colour, t: float) -> Colour:
 
 def shade(c: Colour, f: float) -> Colour:
     return tuple(max(0, min(255, round(v * f))) for v in c)  # type: ignore[return-value]
+
+# the status bar, the map and the editor
+HUD_BG = (14, 14, 24)
+HUD_LINE = (204, 166, 76)
+TEXT = (238, 234, 222)
+DIM = (150, 148, 160)
+JADE = (82, 206, 150)
+RED = (222, 70, 60)

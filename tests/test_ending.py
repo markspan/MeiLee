@@ -14,7 +14,7 @@ from MeiLee.audio import synthesize
 from MeiLee.config import EndingConfig, load_config
 from MeiLee.ending import Cues, break_seal, paint_seal
 from MeiLee.figures import FigureDrawer
-from MeiLee.level import load_rooms
+from MeiLee.level import Tile, load_rooms
 from MeiLee.render import Renderer
 from MeiLee.village import VILLAGERS
 
@@ -40,7 +40,8 @@ def colourful(pixels: np.ndarray) -> float:
 
 def test_the_story_happens_in_order() -> None:
     assert 0 < CUES.whole < CUES.village < CUES.sweep < CUES.alive < CUES.evening < CUES.night
-    assert len(CUES.landings) == EndingConfig().shards == len(load_rooms())         # a shard for every hall
+    monastery = sum(not r.positions(Tile.WATER) for r in load_rooms().values())
+    assert len(CUES.landings) == EndingConfig().shards == monastery         # a shard for every hall
     assert list(CUES.landings) == sorted(CUES.landings) and CUES.landings[-1] == CUES.whole
 
 

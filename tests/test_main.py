@@ -40,20 +40,20 @@ def started(monkeypatch: pytest.MonkeyPatch) -> Started:
 @pytest.fixture
 def built(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     """As if this were the built program, standing in an empty folder."""
-    monkeypatch.setattr(level, "program_folder", lambda: tmp_path)
+    monkeypatch.setattr(level.files, "program_folder", lambda: tmp_path)
     return tmp_path
 
 
 def test_from_the_source_the_editor_works_on_the_games_own_rooms(started: Started) -> None:
-    assert level.program_folder() is None and level.own_rooms_file() is None
+    assert level.files.program_folder() is None and level.own_rooms_file() is None
     assert program.main(["--edit", "library"]) == 0
     assert started.edited == [(None, "library")]
 
 
 def test_the_map_stands_next_to_the_program_and_not_inside_a_mac_app() -> None:
     inside = Path("/Games/MeiLee.app/Contents/MacOS/MeiLeeApp")
-    assert level.folder_around(inside) == Path("/Games")
-    assert level.folder_around(Path("/Games/MeiLee-windows-x64.exe")) == Path("/Games")
+    assert level.files.folder_around(inside) == Path("/Games")
+    assert level.files.folder_around(Path("/Games/MeiLee-windows-x64.exe")) == Path("/Games")
 
 
 def test_the_built_program_edits_a_copy_next_to_itself(started: Started, built: Path) -> None:

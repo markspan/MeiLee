@@ -125,7 +125,7 @@ def test_the_level_check_counts_on_smashing_crates() -> None:
 def test_every_book_in_the_game_has_its_own_page() -> None:
     books = sum(len(r.positions(Marker.BOOK)) for r in load_rooms().values())
     pages = load_chronicle()
-    assert books == len(pages) == 10
+    assert books == len(pages) == 11
     assert all(heading and paragraphs for heading, paragraphs in pages)
 
 

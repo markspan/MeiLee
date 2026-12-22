@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import math
+
 from helpers import FLOOR, STEP, game, room, run
 
 from MeiLee.config import load_config
-from MeiLee.level import FIELD_W, load_rooms, realm
-from MeiLee.world import Controls, Enemy, Game, Kind, Mode
+from MeiLee.level import FIELD_W, Marker, load_rooms, realm
+from MeiLee.world import Controls, Enemy, Game, Kind, Mode, act_top
 
 KEEP = ("enemies.crow_entry=0", "enemies.archer_entry=0")
 
@@ -33,7 +35,7 @@ def test_an_awake_foe_follows_mei_lee_into_the_next_room_with_its_damage() -> No
     g.state.player.body.x = FIELD_W - 20                         # she runs on across the room
     while g.state.arriving:
         g.update(Controls(), STEP)
-    assert g.state.room == "b" and g.state.enemies == [crow] and crow.hp == g._max_hp(Kind.CROW) - 1
+    assert g.state.room == "b" and g.state.enemies == [crow] and crow.hp == g.foes.traits[Kind.CROW].hp - 1
     assert crow.body.x < 40 and crow.body.facing == 1            # it came in through the left edge
 
 
@@ -56,13 +58,13 @@ def test_a_foe_left_behind_keeps_its_place_when_mei_lee_comes_back() -> None:
     run(g, Controls(), 0.1)
     crow = g.state.enemies[0]
     crow.body.x = 200.0
-    g._leave_room("up", "c")                                     # not sideways into the group: nobody follows
+    g.passage.leave("up", "c")                                     # not sideways into the group: nobody follows
     g.state.room = "c"
-    g._enter_room()
+    g.passage.enter()
     assert g.state.arriving == []
-    g._leave_room("down", "a")
+    g.passage.leave("down", "a")
     g.state.room = "a"
-    g._enter_room()
+    g.passage.enter()
     assert g.state.enemies == [crow] and crow.body.x == 200.0
 
 
@@ -103,18 +105,47 @@ def chariots(g: Game) -> int:
     return sum(e.kind is Kind.CHARIOT for e in g.state.enemies)
 
 
+def test_a_life_lost_to_the_warden_begins_again_at_the_summit_with_the_act_still_won() -> None:
+    for fallen_in in ("summit", "summit-west"):                  # next door to where she begins again, and right there
+        g = summit("summit-west")
+        s, lives = g.state, g.state.lives
+        cross(g, "right")
+        run(g, Controls(), 1.2)
+        weaken(g, act_top(g.cfg.enemies, 2))
+        if fallen_in == "summit-west":
+            cross(g, "left")
+            run(g, Controls(), 8.0)                              # he comes after her
+            assert warden(g)
+        s.blows, s.player.invulnerable = g.cfg.game.blows_per_life - 1, 0.0
+        g.hero.hurt(None, "fire")
+        while s.lives == lives or s.blows:
+            g.update(Controls(), STEP)
+        assert s.room == "summit-west" and s.player.body.x < 60 and s.lives == lives - 1
+        here = [*s.enemies, *(e for kept in s.kept.values() for e in kept.enemies), *(f.enemy for f in s.arriving)]
+        bosses = [e for e in here if e.kind is Kind.WARDEN]
+        assert len(bosses) == 1 and bosses[0].dance.act == 2
+        assert bosses[0].hp <= act_top(g.cfg.enemies, 2)
+
+
+def test_there_is_no_way_up_to_the_summit_past_its_waypoint() -> None:
+    rooms = load_rooms()
+    group = realm(rooms, "summit")
+    doors = {target for key, r in rooms.items() if key not in group for target in r.exits.values() if target in group}
+    assert doors == {"summit-west"} and rooms["summit-west"].positions(Marker.WAYPOINT)
+
+
 def test_the_chariot_comes_to_a_weak_warden_though_mei_lee_never_went_to_its_court() -> None:
     g = summit("summit")
     boss = warden(g)
-    g._damage_enemy(boss, boss.hp - boss_quarter(g), 1)          # a quarter left is not yet weak enough
+    weaken(g, boss_quarter(g))                                 # a quarter left is not yet weak enough
     run(g, Controls(), 2.0)
     assert chariots(g) == 0
-    g._damage_enemy(boss, 1, 1)
+    g.foes.damage(boss, 1, 1)
     run(g, Controls(), g.cfg.enemies.follow_delay + 0.1)
     assert chariots(g) == 1 and g.state.room == "summit" and "summit-east" not in g.state.visited
     chariot = next(e for e in g.state.enemies if e.kind is Kind.CHARIOT)
     assert chariot.body.x > FIELD_W / 2                          # in through the right edge, from its court
-    g._damage_enemy(boss, 1, 1)                                  # the next blow calls no second one
+    g.foes.damage(boss, 1, 1)                                  # the next blow calls no second one
     run(g, Controls(), 2.0)
     assert chariots(g) == 1
     cross(g, "right")                                            # and its court has no other
@@ -123,15 +154,21 @@ def test_the_chariot_comes_to_a_weak_warden_though_mei_lee_never_went_to_its_cou
     assert any(k is Kind.ARCHER for k, *_ in g.state.pending)    # the court's archer is still to come
 
 
+def weaken(g: Game, left: int) -> None:
+    """Blow after blow until the Warden has only ``left``: no single one reaches past the end of an act."""
+    while warden(g).hp > left:
+        g.foes.damage(warden(g), warden(g).hp - left, 1)
+
+
 def boss_quarter(g: Game) -> int:
-    return g.cfg.enemies.warden_hp // 4
+    return math.ceil(g.cfg.enemies.warden_hp / 4)
 
 
 def test_the_chariot_crosses_two_rooms_when_the_fight_has_moved_west() -> None:
     g = summit("summit")
     cross(g, "left")
     run(g, Controls(), 12.0)
-    g._damage_enemy(warden(g), warden(g).hp - 1, 1)
+    weaken(g, 1)
     run(g, Controls(), 1.0)
     assert g.state.room == "summit-west" and chariots(g) == 1
 
@@ -143,7 +180,7 @@ def test_a_chariot_mei_lee_fled_from_before_it_came_out_is_called_too() -> None:
     cross(g, "left")
     run(g, Controls(), 8.0)
     assert chariots(g) == 0
-    g._damage_enemy(warden(g), warden(g).hp - 1, 1)
+    weaken(g, 1)
     run(g, Controls(), 1.0)
     assert chariots(g) == 1
 

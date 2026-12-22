@@ -24,11 +24,11 @@ sys.path.insert(0, str(ROOT))
 import pygame  # noqa: E402
 
 from MeiLee.config import load_config  # noqa: E402
-from MeiLee.figures import CHARACTERS, WARDEN_MATERIALS, fireball  # noqa: E402
+from MeiLee.figures import CHARACTERS, WARDEN_MATERIALS, fireball, together  # noqa: E402
 from MeiLee.level import load_rooms, rooms_file  # noqa: E402
 from MeiLee.raster import Canvas  # noqa: E402
 from MeiLee.render import Renderer  # noqa: E402
-from MeiLee.scenery import TileArt, _cap, backdrop  # noqa: E402
+from MeiLee.scenery import TileArt, backdrop, draw_cap  # noqa: E402
 from MeiLee.script import Script  # noqa: E402
 from MeiLee.world import Controls, Game, Kind, Mode  # noqa: E402
 
@@ -101,7 +101,7 @@ def forge() -> None:
     for _ in range(400):
         run(g, Controls(), 1)
         hold_off(g)
-        if g.state.room_time > 1 and any(g.vent_burning(vent) for vent in g.vents["forge"]):
+        if g.state.room_time > 1 and any(g.hazards.vent_burning(vent) for vent in g.vents["forge"]):
             break
     run(g, Controls(fire=True), 4)
     shot("forge", g)
@@ -129,7 +129,7 @@ def steps() -> None:
 
 def summit() -> None:
     """The Dragon Warden's fire flies high; Mei Lee ducks under it."""
-    g = game("summit", 15, 15, "enemies.warden_throw_every=0.8")
+    g = game("summit", 15, 15, "enemies.warden_rest=0.6")
     for _ in range(600):
         run(g, Controls(down=True), 1)
         warden = next((e for e in g.state.enemies if e.kind is Kind.WARDEN), None)
@@ -162,21 +162,64 @@ def golem() -> None:
 
 
 def page() -> None:
-    """Reading the first page of the chronicle by the Mountain Gate."""
-    g = game("gate", 3, 20, *QUICK_FOES)
+    """Reading the ferryman's page in his bothy."""
+    g = game("bothy", 36, 17)
     run(g, Controls(left=True), 25)
     shot("page", g)
+
+
+def pole(g: Game, x: float) -> None:
+    """Take Mei Lee to her punt and pole until it is at ``x``."""
+    s = g.state
+    s.player.body.x, s.player.body.y = s.punt.x, 18.0 * 8
+    for _ in range(1000):
+        run(g, Controls(left=s.player.mode is Mode.PUNT), 1)
+        if s.punt.x <= x:
+            break
+
+
+def bothy() -> None:
+    """The punt leaves the grey village."""
+    g = game("bothy", 34, 17)
+    pole(g, 120)
+    shot("bothy", g)
+
+
+def jade() -> None:
+    """A find by the heron steps, held up in triumph."""
+    g = game("heron", *next(iter(sorted(game("heron", 20, 5).gems["heron"], reverse=True))))
+    run(g, Controls(), 5)
+    run(g, Controls(fire=True), 75)
+    shot("jade", g)
+
+
+def meadows() -> None:
+    """Poling through the meadows."""
+    g = game("kingcups", 34, 16)
+    pole(g, 150)
+    shot("meadows", g)
+
+
+def drum() -> None:
+    """High over the drum in the Bell Tower."""
+    g = game("belltower", 11, 13, *QUICK_FOES)
+    run(g, Controls(), 24)
+    shot("drum", g)
 
 
 def world_map() -> None:
     """The map partway up the mountain."""
     g = game("courtyard", 4, 15)
+    river = [key for key in ROOMS if g.gems[key] or key == "bothy"]
+    for key in river:
+        g.state.searched[key] |= g.gems[key]
+    g.state.visited |= set(river)
     found = ("gate", "grove", "terraces", "ferry", "falls", "bridge", "quarry", "hermit", "caves", "courtyard",
              "kitchen", "grotto", "spring", "tunnels", "storehouse", "shrine", "garden", "belltower", "library")
     g.state.visited |= set(found)
     for key in found[:12]:
         g.state.collected[key] |= set(g.seals[key])
-    g.state.open_groups |= set("ABCGIDE")
+    g.state.open_groups |= set("OABCGIDE")
     run(g, Controls(), 1)
     shot("map", g, show_map=True)
 
@@ -190,7 +233,7 @@ def stage(theme: str, width: int, height: int, seed: int) -> tuple[pygame.Surfac
     for x in range(0, width, art.t):
         for y in range(floor, height, art.t):
             surface.blit(art.stone(rng.randrange(TileArt.VARIANTS)), (x, y))
-        _cap(surface, art.p, x, floor, art.t, ART, rng)
+        draw_cap(surface, art.p, x, floor, art.t, ART, rng)
     return surface, floor
 
 
@@ -201,6 +244,8 @@ def place(surface: pygame.Surface, style: str, move: str, frame: int, x: float, 
     With ``centre`` the figure's whole outline, not its feet, is centred on ``x``.
     """
     sprite, (ax, ay) = CHARACTERS[style].render(move, frame, ART)
+    if style == "warden":                                      # his long body dances behind him
+        sprite, (ax, ay) = together(CHARACTERS["warden_body"].render("stand", BODY_FRAME, ART), (sprite, (ax, ay)))
     if facing < 0:
         sprite, ax = pygame.transform.flip(sprite, True, False), sprite.get_width() - ax
     left = x - sprite.get_width() / 2 if centre else x - ax
@@ -211,6 +256,9 @@ def place(surface: pygame.Surface, style: str, move: str, frame: int, x: float, 
         pygame.draw.ellipse(shadow, (0, 0, 0, 30), shadow.get_rect().inflate(-k * spread / 5, -k * ART * 0.6))
     surface.blit(shadow, (round(feet - spread / 2), ground - 2 * ART))
     surface.blit(sprite, (round(left), round(ground - lift * ART - ay)))
+
+
+BODY_FRAME = 15                # of the dragon's dance: the tail sweeps low and wide
 
 
 def dragon_fire(surface: pygame.Surface, x: float, y: float) -> None:
@@ -236,25 +284,25 @@ def title_lettering(surface: pygame.Surface, text: str, y: int, fill: float = 0.
 
 def cast() -> None:
     """Mei Lee and her foes at dusk under the game's title."""
-    surface, ground = stage("dusk", 2160, 860, seed=7)          # wide enough for the Warden's whole tail
+    surface, ground = stage("dusk", 2560, 860, seed=7)          # wide enough for the Warden's whole tail
     title_lettering(surface, "The Adventures of Mei Lee", 3 * ART)
     place(surface, "mei", "kick", 1, 260, ground, lift=7)
     place(surface, "crow", "windup", 0, 560, ground, facing=-1)
     place(surface, "archer", "shoot", 0, 820, ground, facing=-1)
     place(surface, "golem", "windup", 0, 1130, ground, facing=-1)
-    place(surface, "warden", "throw", 1, 1500, ground, facing=-1)
-    dragon_fire(surface, 1260, ground - 38 * ART)
+    place(surface, "warden", "throw", 1, 1470, ground, facing=-1)
+    dragon_fire(surface, 1230, ground - 38 * ART)
     save("cast", surface)
 
 
-PORTRAIT = (540, 700)          # a portrait's size in pixels; a wide one is twice as wide
+PORTRAIT = (540, 700)          # a portrait's size in pixels; a wide one is two and a half times as wide
 
 
 def portrait(name: str, theme: str, seed: int, style: str, move: str, frame: int, facing: int = 1,
              wide: bool = False) -> None:
-    """One figure, large and centred, on a backdrop of its own (``wide``: twice as wide, for the Warden)."""
+    """One figure, large and centred, on a backdrop of its own (``wide`` for the Warden's long body)."""
     width, height = PORTRAIT
-    surface, ground = stage(theme, 2 * width if wide else width, height, seed)
+    surface, ground = stage(theme, width * 5 // 2 if wide else width, height, seed)
     place(surface, style, move, frame, surface.get_width() / 2, ground, facing, centre=True)
     save(name, surface)
 
@@ -274,11 +322,17 @@ def editor() -> None:
         path = Path(folder) / "rooms.txt"
         shutil.copy(rooms_file(), path)
         ed = Editor(load_config(), path, start="courtyard", detail=3)
-        ed.selected = "o"
-        pygame.mouse.set_pos((560, 40 + 13 * 24 + 5))
-        ed.say("NOW EDITING TEMPLE COURTYARD", (150, 148, 160))
+        ed.choose("g")
+        ed.ui.mouse = (520, 300)
         ed.draw()
         save("editor", ed.screen.copy())
+        ed.ui.mouse = (-1, -1)
+        ed.toggle_look()
+        ed.draw()
+        while ed.stills.work():
+            pass
+        ed.draw()
+        save("editor_look", ed.screen.copy())
 
 
 if __name__ == "__main__":
@@ -288,6 +342,6 @@ if __name__ == "__main__":
     ROOMS = load_rooms()
     RENDERER = Renderer(4)
     scenes = {f.__name__: f for f in (cast, portraits, title, mountain_gate, terraces, forge, archive, steps,
-                                      summit, storehouse, golem, page, world_map, editor)}
+                                      summit, storehouse, golem, page, world_map, bothy, jade, meadows, drum, editor)}
     for name in sys.argv[1:] or scenes:
         scenes[name]()

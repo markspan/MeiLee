@@ -58,6 +58,7 @@ STYLES: dict[str, Style] = {
     "ice": Style("jue", 466.2, 84, "zither", "B...w.....w.....", 0.4),
     "temple": Style("gong", 329.6, 68, "flute", "B.......B...w.w.", 0.3, gong=True),
     "night": Style("yu", 370.0, 74, "flute", "B.....w.....w...", 0.35),
+    "mist": Style("yu", 293.7, 58, "flute", "B...............", 0.18),
     "battle": Style("yu", 329.6, 132, "zither", "B.wBB.w.B.wBB.ww", 0.7, gong=True),
     "homecoming": Style("gong", 293.7, 84, "zither", "B.......B.......", 0.4, bells=True),
     "victory": Style("gong", 293.7, 120, "horn", "B..wB.w.B.BwB.ww", 0.5, gong=True, bells=True, grand=True,
@@ -67,6 +68,8 @@ STYLES: dict[str, Style] = {
 
 @dataclass(frozen=True, slots=True)
 class Note:
+    """One note of one voice."""
+
     start: float                    # in beats
     length: float                   # in beats
     pitch: float                    # Hz
@@ -76,6 +79,8 @@ class Note:
 
 @dataclass(slots=True)
 class Score:
+    """A composed piece, ready to be played."""
+
     style: Style
     beats: int
     notes: list[Note] = field(default_factory=list)

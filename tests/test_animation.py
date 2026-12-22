@@ -5,14 +5,19 @@ from __future__ import annotations
 import pytest
 
 from MeiLee.animation import (
+    DANCE_BEATS,
+    DANCE_CYCLE,
     HURT_TIME,
     KICK_CHAMBER,
     RUN_CYCLE,
     RUN_FRAMES,
+    dragon_pose,
+    dragon_turn,
     enemy_flash,
     enemy_pose,
     player_pose,
     player_visible,
+    turned_front,
 )
 from MeiLee.physics import Body
 from MeiLee.world import Enemy, Kind, Mode, Player
@@ -90,11 +95,37 @@ def test_enemy_poses() -> None:
     assert enemy_flash(crow)
 
 
+def test_the_dragons_body_dances_on_whatever_the_warden_does() -> None:
+    warden = Enemy(1, Kind.WARDEN, Body(0, 0, grounded=True), 9)
+    beats = [dragon_pose(warden, k * DANCE_CYCLE / DANCE_BEATS + 0.001).frame for k in range(DANCE_BEATS)]
+    assert beats == list(range(DANCE_BEATS))
+    warden.mode, warden.timer = Mode.STAGGER, 0.2
+    assert dragon_pose(warden, 0.3).frame == dragon_pose(Enemy(1, Kind.WARDEN, Body(0, 0), 9), 0.3).frame
+    warden.mode, warden.action = Mode.WINDUP, "hind"
+    assert (enemy_pose(warden).name, dragon_pose(warden).name) == ("brace", "gather")
+    warden.mode = Mode.STRIKE
+    assert (enemy_pose(warden).frame, dragon_pose(warden).name) == (1, "buck")
+
+
 def test_the_warden_draws_back_then_throws() -> None:
-    warden = Enemy(1, Kind.WARDEN, Body(0, 0, grounded=True), 9, mode=Mode.STRIKE, timer=0.3, throws=1)
-    assert enemy_pose(warden).name == "throw" and enemy_pose(warden).frame == 0
+    warden = Enemy(1, Kind.WARDEN, Body(0, 0, grounded=True), 9, mode=Mode.WINDUP, action="fire")
+    assert (enemy_pose(warden).name, enemy_pose(warden).frame) == ("inhale", 0)
     warden.anim = 0.2
-    assert enemy_pose(warden).frame == 1
+    assert (enemy_pose(warden).name, enemy_pose(warden).frame) == ("inhale", 1)
+    warden.mode = Mode.STRIKE
+    assert (enemy_pose(warden).name, enemy_pose(warden).frame) == ("throw", 1)
+
+
+def test_the_warden_turns_his_front_first_and_his_long_body_after_it() -> None:
+    assert turned_front(1.0) == -1.0 and turned_front(0.5) == turned_front(0.0) == 1.0
+    assert all(abs(turned_front(k / 20)) >= 0.4 for k in range(21))                       # never as thin as paper
+    frames = [dragon_turn(1 - k / 100, 1, 5.0 + k / 100 * 0.6, 0.6).frame for k in range(100)]
+    assert frames == sorted(frames) and frames[-1] - frames[0] == 9                       # one drawn turn, in order
+    for name, count in (("dazed", 8), ("roar", 2)):
+        mode = {"dazed": Mode.DAZED, "roar": Mode.ROAR}[name]
+        poses = {enemy_pose(Enemy(1, Kind.WARDEN, Body(0, 0, grounded=True), 9, mode=mode, anim=k / 50)).frame
+                 for k in range(60)}
+        assert len(poses) == count
 
 
 def test_mei_blinks_while_invulnerable() -> None:

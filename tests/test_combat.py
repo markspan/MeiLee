@@ -108,7 +108,7 @@ def test_a_blow_knocks_mei_down_then_she_blinks_unhurt() -> None:
     run(g, Controls(), CombatConfig().down_time + 0.2)
     p = g.state.player
     assert p.mode is Mode.STAND and p.invulnerable > 0
-    assert not g.player_vulnerable()
+    assert not g.hero.vulnerable()
 
 
 def beaten(*overrides: str) -> Game:
@@ -126,13 +126,13 @@ def beaten(*overrides: str) -> Game:
 def test_the_last_blow_costs_a_life_and_sends_her_back_to_the_beginning() -> None:
     g = beaten()
     lives, score = g.state.lives, g.state.score
-    g._hurt_player(None, "hazard")
-    assert "death" in g.state.events and g.dying() and g.state.lives == lives - 1
+    g.hero.hurt(None, "hazard")
+    assert "death" in g.state.events and g.hero.dying() and g.state.lives == lives - 1
     run(g, Controls(), CombatConfig().down_time + 0.5)
     s = g.state
     assert s.phase is Phase.PLAYING and s.room == "a" and s.player.body.x == ladder_x(2)
-    assert s.player.mode is Mode.STAND and not g.player_vulnerable()
-    assert s.blows == 0 and g.blows_left() == GameConfig().blows_per_life
+    assert s.player.mode is Mode.STAND and not g.hero.vulnerable()
+    assert s.blows == 0 and g.hero.blows_left() == GameConfig().blows_per_life
     assert s.score == score and g.seals_left("a") == 0           # what she has done stays done
 
 
@@ -140,14 +140,14 @@ def test_fewer_blows_only_knock_her_down() -> None:
     g = beaten()
     g.state.blows -= 1
     lives = g.state.lives
-    g._hurt_player(None, "hazard")
+    g.hero.hurt(None, "hazard")
     run(g, Controls(), CombatConfig().down_time + 0.5)
-    assert g.state.room == "b" and g.state.lives == lives and g.blows_left() == 1
+    assert g.state.room == "b" and g.state.lives == lives and g.hero.blows_left() == 1
 
 
 def test_losing_the_last_life_ends_the_game() -> None:
     g = beaten("game.lives=1")
-    g._hurt_player(None, "hazard")
+    g.hero.hurt(None, "hazard")
     events = run(g, Controls(), CombatConfig().down_time + 0.5)
     assert g.state.phase is Phase.GAME_OVER
     assert "game over" in events

@@ -12,7 +12,12 @@ It also plays a jump over every spike pit up to :data:`JUMPABLE` tiles wide,
 from each side with room to run up, with the game's own rules: a ceiling too
 low to jump under makes a pit that cannot be crossed (:func:`unjumpable`).
 Spikes and sliding blades where a ceiling is too low for a full jump are
-listed too (:func:`cramped`): they do not belong there::
+listed too (:func:`cramped`): they do not belong there.
+
+On the river a place on the water stands for Mei Lee in the punt: it goes left
+only, and a fall in the water ends in the punt, wherever that lies. Because
+there is no poling back, :func:`stranded` looks for places from which a hidden
+gem or the way on can no longer be reached::
 
     python -m MeiLee.levelcheck
 """
@@ -20,32 +25,38 @@ listed too (:func:`cramped`): they do not belong there::
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .config import load_config
-from .level import COLUMNS, FLOOR, PROPS, ROWS, SOLID, TILE, Marker, Room, Tile, load_rooms, start_room
+from .level import COLUMNS, FIGURE_MARKERS, FLOOR, PROPS, ROWS, SOLID, TILE, Marker, Room, Tile, load_rooms, start_room
 from .physics import headroom, supports
+from .river import HULL_ROWS
 from .world import Controls, Game, Mode, RoomView, jump_rows
 
 BODY_ROWS = 4            # tiles a standing body occupies above its feet
 MAX_DROP = 11            # rows; a longer fall hurts
 HOP_UP = 2               # rows
 HOP_ACROSS = 4           # columns
+DRUM_UP, DRUM_ACROSS = 8, 4               # rows a drum throws Mei Lee up, and columns she can steer meanwhile
 ARC_ROWS = 6             # head room a jump needs above the lower floor
 JUMPABLE = 4             # spike pits up to this many tiles wide must be jumpable from both sides
 RUN_UP = 3               # tiles from the pit where a test jump starts its run
 TAKE_OFF = (0, 2, 4, 6, 8, 10, 12)       # pixels before the pit's edge to try jumping from
 CALM = ("enemies.crow_entry=999", "enemies.golem_wake_range=-1", "enemies.archer_entry=999",
-        "enemies.chariot_entry=999", "enemies.warden_throw_every=999")
+        "enemies.chariot_entry=999", "enemies.warden_rest=999")
+FOES = FIGURE_MARKERS - {Marker.START, Marker.WAYPOINT}
 
 Node = tuple[str, int, int]          # room, column, floor row (feet on top of that row)
 
 
 @dataclass(slots=True)
 class Report:
+    """What the search through the rooms found."""
+
     reachable: set[Node] = field(default_factory=set)
     seals_reached: dict[str, set[tuple[int, int]]] = field(default_factory=dict)
-    seals_missed: dict[str, set[tuple[int, int]]] = field(default_factory=dict)
+    seals_missed: dict[str, set[tuple[int, int]]] = field(default_factory=dict)      # and hidden gems
     opened: list[str] = field(default_factory=list)
     warden_reached: bool = False
 
@@ -62,7 +73,16 @@ def _free(view: RoomView, col: int, row: int) -> bool:
     return view.kind(col, row) not in SOLID
 
 
+def _afloat(view: RoomView, col: int, row: int) -> bool:
+    """The river's surface, with room for the punt."""
+    return (0 <= col < COLUMNS and 0 < row < ROWS and view.kind(col, row) is Tile.WATER
+            and view.kind(col, row - 1) is not Tile.WATER
+            and all(_free(view, col, r) for r in range(row - HULL_ROWS, row)))
+
+
 def _standable(view: RoomView, col: int, row: int) -> bool:
+    if _afloat(view, col, row):
+        return True
     if not (0 <= col < COLUMNS and 0 < row < ROWS + 1) or not supports(view, col, row):
         return False
     if view.kind(col, row - 1) is Tile.SPIKES:
@@ -91,14 +111,19 @@ def _segments(view: RoomView) -> list[tuple[int, int, int]]:
 
 def _moves(key: str, view: RoomView, col: int, row: int) -> list[Node]:
     out: list[Node] = []
+    punting = _afloat(view, col, row)
     for step in (-1, 1):
         side = col + step
-        if _standable(view, side, row):
+        if punting and step > 0 and _afloat(view, side, row):
+            pass                                          # the current is too strong to pole back
+        elif _standable(view, side, row):
             out.append((key, side, row))
         elif 0 <= side < COLUMNS and all(_free(view, side, r) for r in range(row - BODY_ROWS, row)):
-            for below in range(row + 1, min(ROWS, row + MAX_DROP) + 1):
+            for below in range(row + 1, ROWS + 1):
                 if not _free(view, side, below - 1):
                     break
+                if below > row + MAX_DROP and not _afloat(view, side, below):
+                    continue                              # too far to fall, except into water
                 if _standable(view, side, below):
                     out.append((key, side, below))
                     break
@@ -114,6 +139,26 @@ def _moves(key: str, view: RoomView, col: int, row: int) -> list[Node]:
                 if all(_free(view, c, r) for c in span for r in range(low - ARC_ROWS, low)) and all(
                         _free(view, target, r) for r in range(low, target_row)):
                     out.append((key, target, target_row))
+    if view.kind(col, row) is Tile.DRUM:
+        out += _thrown_up(key, view, col, row)
+    if punting:
+        return [n for n in out if n[1] <= col or not _afloat(view, n[1], n[2])]
+    moored = view.room.positions(Marker.MOORING)          # a fall in the water ends in the punt
+    return [(key, moored[0][0], n[2]) if moored and _afloat(view, n[1], n[2]) else n for n in out]
+
+
+def _thrown_up(key: str, view: RoomView, col: int, row: int) -> list[Node]:
+    """Where a drum's throw can bring Mei Lee: straight up as far as it goes, then a little to a side."""
+    out = []
+    for rise in range(HOP_UP + 1, DRUM_UP + 1):
+        level = row - rise
+        if level < 1 or not all(_free(view, col, r) for r in range(level - 1, row)):
+            break
+        for side in range(-DRUM_ACROSS, DRUM_ACROSS + 1):
+            span = range(min(col, col + side), max(col, col + side) + 1)
+            if _standable(view, col + side, level) and all(
+                    _free(view, c, r) for c in span for r in range(level - BODY_ROWS, level)):
+                out.append((key, col + side, level))
     return out
 
 
@@ -130,8 +175,13 @@ def _ladder_nodes(key: str, view: RoomView, col: int, top: int, bottom: int) -> 
     return nodes
 
 
+def treasure_places(rooms: dict[str, Room]) -> dict[str, set[tuple[int, int]]]:
+    """What has to be found in each room: its seals and its hidden gems."""
+    return {k: set(r.positions(Tile.SEAL)) | set(r.positions(Marker.GEM)) for k, r in rooms.items()}
+
+
 def check(rooms: dict[str, Room]) -> Report:
-    seals = {k: set(r.positions(Tile.SEAL)) for k, r in rooms.items()}
+    seals = treasure_places(rooms)
     report = Report()
     open_groups: set[str] = set()
     while True:
@@ -149,7 +199,8 @@ def check(rooms: dict[str, Room]) -> Report:
     return report
 
 
-def _explore(rooms: dict[str, Room], open_groups: set[str]) -> tuple[set[Node], dict[str, set], bool]:
+def _ways(rooms: dict[str, Room], open_groups: set[str]) -> tuple[Callable[[Node], set[Node]], dict[str, list]]:
+    """Where Mei Lee can go on to from a place with these gates open, and every room's ladders."""
     views = {k: RoomView(r, set(), open_groups, cleared=_props(r)) for k, r in rooms.items()}
     graph: dict[Node, set[Node]] = defaultdict(set)
     climbable: dict[str, list[tuple[int, int, int, list[Node]]]] = {}
@@ -170,11 +221,8 @@ def _explore(rooms: dict[str, Room], open_groups: set[str]) -> tuple[set[Node], 
                             graph[a].update(others)
                         for b in others:
                             graph[b].update(nodes)
-    start_key, col, row = start_room(rooms)
-    start: Node = (start_key, col, row + 1)
-    seen, todo = {start}, [start]
-    while todo:
-        node = todo.pop()
+
+    def ways(node: Node) -> set[Node]:
         key, col, row = node
         view, room = views[key], rooms[key]
         nexts = set(graph[node]) | set(_moves(key, view, col, row))
@@ -182,10 +230,25 @@ def _explore(rooms: dict[str, Room], open_groups: set[str]) -> tuple[set[Node], 
             nexts.add((room.exits["right"], 0, row))
         if col == 0 and "left" in room.exits:
             nexts.add((room.exits["left"], COLUMNS - 1, row))
-        for nxt in nexts:
-            if nxt not in seen and _standable(views[nxt[0]], nxt[1], nxt[2]):
-                seen.add(nxt)
-                todo.append(nxt)
+        return {n for n in nexts if _standable(views[n[0]], n[1], n[2])}
+
+    return ways, climbable
+
+
+def _spread(start: Node, ways: Callable[[Node], set[Node]]) -> set[Node]:
+    """Every place that can be reached from ``start``."""
+    seen, todo = {start}, [start]
+    while todo:
+        for nxt in ways(todo.pop()) - seen:
+            seen.add(nxt)
+            todo.append(nxt)
+    return seen
+
+
+def _explore(rooms: dict[str, Room], open_groups: set[str]) -> tuple[set[Node], dict[str, set], bool]:
+    ways, climbable = _ways(rooms, open_groups)
+    start_key, col, row = start_room(rooms)
+    seen = _spread((start_key, col, row + 1), ways)
     reached: dict[str, set[tuple[int, int]]] = defaultdict(set)
     for key, col, row in seen:
         for c in (col - 1, col, col + 1):
@@ -200,6 +263,34 @@ def _explore(rooms: dict[str, Room], open_groups: set[str]) -> tuple[set[Node], 
     warden = any((k, c, r + 1) in seen or (k, c - 1, r + 1) in seen or (k, c + 1, r + 1) in seen
                  for k, room in rooms.items() for c, r in room.positions(Marker.WARDEN))
     return seen, reached, warden
+
+
+def stranded(rooms: dict[str, Room]) -> list[str]:
+    """Rooms on the river where Mei Lee could get stuck: a hidden gem she passed is out of reach for good."""
+    ways, _ = _ways(rooms, set())
+    key, col, row = start_room(rooms)
+    seen = _spread((key, col, row + 1), ways)
+    back: dict[Node, set[Node]] = defaultdict(set)
+    for node in seen:
+        for nxt in ways(node):
+            back[nxt].add(node)
+    problems = []
+    for key, room in rooms.items():
+        for col, row in room.positions(Marker.GEM):
+            if (key, col, row + 1) not in seen:
+                continue                                  # check() reports what cannot be reached at all
+            able = _spread((key, col, row + 1), lambda n: back[n])
+            stuck = sorted({k for k, _, _ in seen - able})
+            if stuck:
+                problems.append(f"{key}: the gem at {col},{row} cannot be reached any more from {', '.join(stuck)}")
+    return problems
+
+
+def shut_in(rooms: dict[str, Room], reachable: set[Node]) -> list[str]:
+    """Foes walled in where Mei Lee can never come: they can neither get out nor do anything."""
+    return [f"{key}: the {marker.name.lower()} at {col},{row} is walled in"
+            for key, room in rooms.items() for marker, col, row in room.markers
+            if marker in FOES and not any((key, c, row + 1) in reachable for c in range(col - 2, col + 3))]
 
 
 def spike_pits(room: Room) -> list[tuple[int, int, int]]:
@@ -310,14 +401,18 @@ def main() -> int:
     print("gates opened in order:", " ".join(report.opened) or "none")
     for key, missed in report.seals_missed.items():
         if missed:
-            print(f"{key}: unreachable seals at {sorted(missed)}")
+            print(f"{key}: unreachable seals or gems at {sorted(missed)}")
     print("Warden reachable:", report.warden_reached)
     pits = unjumpable(rooms)
     print("\n".join(pits) if pits else "every spike pit can be jumped")
     low = cramped(rooms)
     print("\n".join(low) if low else "no spikes or blades under a low ceiling")
+    walled = shut_in(rooms, report.reachable)
+    print("\n".join(walled) if walled else "every foe can come out to fight")
+    stuck = stranded(rooms)
+    print("\n".join(stuck) if stuck else "nowhere on the river to get stranded")
     print("finishable" if report.finishable else "NOT finishable")
-    return 0 if report.finishable and not pits and not low else 1
+    return 0 if report.finishable and not pits and not low and not walled and not stuck else 1
 
 
 if __name__ == "__main__":

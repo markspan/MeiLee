@@ -46,12 +46,12 @@ appear when drawing: `screen.detail` (default 4) is pixels per unit, so the
 game draws at 1280 x 800 and fits its window to the screen.
 
 * **Backdrops** are painted per room theme (day, dusk, snow, night, caves,
-  ice caves, temple halls) with layered mountains, haze, clouds, stars,
+  ice caves, temple halls, rainy mist) with layered mountains, haze, clouds, stars,
   crystal light and lit paper windows. Soft layers are painted at quarter
   size and smoothed up; crisp shapes are drawn at full size. Some open-air
   rooms get a smoking volcano among the far mountains
   (`backdrop.volcano_chance`).
-* **Backdrops move** (`ambience.py`). A room is kept in layers: the sky, the
+* **Backdrops move** (`ambience/`). A room is kept in layers: the sky, the
   land in front of it (mountains and haze) and the tiles. Clouds and
   volcano smoke drift between the sky and the land; birds (bats at night),
   falling snow, cave spores, temple dust, pulsing crystals and flickering
@@ -66,7 +66,7 @@ game draws at 1280 x 800 and fits its window to the screen.
   nets (`%`) and vines (`~`) climb exactly like ladders (`H`). `backdrop`
   sets what stands behind an open-air room: `mountains` (the default),
   `temple` far off on a peak, or a scene close behind the room (a vista,
-  `vistas.py`): `great-temple` (the summit: a hall with lanterns and two
+  `vistas/`): `great-temple` (the summit: a hall with lanterns and two
   pagodas), `bamboo` (a grove in three depths with shafts of light),
   `waterfall` (cliffs, a fall into a misty pool and a stream), `rice-terraces`
   (a hill of flooded paddies and a farmhouse), `river` (a junk under sail,
@@ -75,8 +75,13 @@ game draws at 1280 x 800 and fits its window to the screen.
   pavilion, lotus). Waterfalls run and water glints (`backdrop.waterfall_speed`,
   `backdrop.glints`). A new vista is a painter in `vistas.VISTAS` and its name
   in `level.BACKDROPS`; a test paints every one in every open-air theme. In
-  the editor T cycles the theme and F6, F7, F8 the bricks, grass and backdrop.
-* **Interiors** (`interiors.py`) are the inside counterpart of the vistas:
+  the editor F8 shows them all as pictures of the room.
+* **The river** has painters of its own (`riverside.py`: `village`, `marsh`,
+  `willows`, `meadow`), and water that is drawn afresh every frame over all
+  that stands in it (`waterside.Water`): a mirror of the picture above it cut
+  into strips that sway, a tint that deepens, glints, rain rings and the
+  punt's wake. The theme `mist` is grey and rains.
+* **Interiors** (`interiors/`) are the inside counterpart of the vistas:
   every cave and hall has a scene of its own, chosen with the same `backdrop`
   setting. Caves and ice caves: `crystal-cave`, `sunken-lake`, `hot-springs`,
   `quarry-works`, `smelter`, `frozen-fall`. Temple halls: `scroll-library`,
@@ -90,7 +95,7 @@ game draws at 1280 x 800 and fits its window to the screen.
   thing. A new scene is a painter in `CAVES` or `HALLS` and its name in
   `level.CAVE_BACKDROPS` or `level.HALL_BACKDROPS`. `mountains`, the default,
   gives a plain cave or hall.
-* **The ending** (`ending.py`, `village.py`): 42 shards of jade, one for every
+* **The ending** (`ending/`, `village.py`): 42 shards of jade, one for every
   hall, lock into the great seal, the day breaks, and the seal's light brings
   Mei Lee's village back to life; the evening ends in fireworks and the final
   score. `Cues` holds the timing (the `[ending]` settings) and names the
@@ -98,7 +103,7 @@ game draws at 1280 x 800 and fits its window to the screen.
   villagers are ordinary rigged figures with a `FigureDrawer` of their own.
   Fire skips to the next part.
 * **Figures** are rigged skeletons (`poses.py`) dressed in lit capsules,
-  ellipses and polygons (`figures.py`) and rendered to pixel art
+  ellipses and polygons (`figures/`) and rendered to pixel art
   (`raster.py`): rasterised above the final resolution, shaded, reduced to
   four tones per material, with contact shadows where limbs overlap and a
   coloured outline. Runs and walks are eight-frame cycles; punches, kicks,
@@ -124,18 +129,37 @@ every setting with comments.
 
 ## Rooms
 
-The forty-two rooms are in `MeiLee/data/rooms.txt`, one block per room: a
+The fifty rooms are in `MeiLee/data/rooms.txt`, one block per room: a
 `[key]` line, settings (name, theme, exits, which gate groups it unlocks)
 and a 40 x 22 tile map between bars. The legend is at the top of the file;
 besides the scenery and the figures it places crates (`x`), barrels (`k`),
 books on lecterns (`s`), peaches (`f`) and paper charms (`a`).
-Rooms sit on an 8 x 6 grid that the game works out from the exits. Edit the
+Rooms sit on an 8 x 7 grid that the game works out from the exits. Edit the
 file by hand or with `python -m MeiLee --edit`; the editor writes it back
 exactly as it reads it.
 
-Gates come in thirteen groups, `A` to `N` without `H` (which is the
+Gates come in fourteen groups, `A` to `O` without `H` (which is the
 ladder). A group opens when every room listing it in `unlocks` has given up
-all its seals.
+all its seals and hidden jade.
+
+The bottom row of the map is the river. A room with water (`w`) has one
+mooring (`m`), where the punt waits when Mei Lee comes on foot; hiding places
+hold jade (`h`) or nothing (`n`) and look alike. The punt only goes left
+(`river.punt_reach`), falling in costs nothing, and in these rooms fire
+searches and never fights (`Game.peaceful`). A piece of jade is held up
+(`Mode.TROPHY`) before the gates are looked at.
+
+A waypoint (`p`) takes over from the start marker as soon as Mei Lee enters its
+room (`Passage.enter`); the last one she came to counts. There is one in the
+Mountain Gate and one in the Temple Approach, the only way up to the summit, so
+a life lost to the Warden does not cost the whole climb.
+
+Four blocks do something of their own (`blocks.py`, the `[blocks]` settings):
+drums (`d`) throw Mei Lee up when she lands on them, crumbling ledges (`-`)
+drop away under any figure and come back, ice (`i`) lets her gather and lose
+speed only slowly, and icicles (`j`) fall when she comes under them. The view
+of the room (`RoomView`) turns a crumbling ledge into a platform or air, so
+the physics never hears of it. Lanterns (`l`) only give light.
 
 Rooms with the same `persist` name keep their foes: leaving one stores its
 foes where they are, with the damage they have taken and those still to
@@ -146,12 +170,28 @@ edge she used, after the time it needs to walk to that edge
 three such rooms (`summit-west`, `summit`, `summit-east`): the Warden
 starts in the middle and the battle music plays in all three.
 
+The Warden (`world/warden.py`) fights in acts. `enemies.warden_acts` holds one
+string per act, its figures separated by spaces, and each figure is a word of
+beats: `h` and `l` (fireball high, low), `p` (pounce) and `r` (rain of fire).
+Changing the choreography is changing those strings; a new kind of beat needs
+its wind-up in `Warden._next_beat`, what it does in `Warden.release`, and
+poses in `animation.enemy_pose`. A figure goes on whatever happens to him
+(`Dance.dancing`) and ends in `Mode.DAZED`, when blows count
+`enemies.warden_open_damage` times. His strength is shared out over the acts
+(`act_top`): no blow reaches past the end of an act, and he never mends past
+the beginning of one. A fireball that meets Mei Lee's fist (`Foes.return_fire`)
+becomes a danger to her foes and ends the figure he is dancing. When he faces
+the other way, `Dance.turning` runs from 1 to 0 in `enemies.warden_turn`
+seconds; he waits for it, and the picture follows it: the front is narrowed
+and flipped (`animation.turned_front`), then his long body, drawn as the
+figure `warden_turn`, comes round with the tail last.
+
 When the Warden has less than a quarter of its strength left
 (`enemies.chariot_call`), the war chariot is called in from whichever of the
 three it is in, even if Mei Lee has never been there.
 
 Every `game.blows_per_life` blows cost Mei Lee one of her `game.lives` and put
-her back at the start marker (in a play-test, where the test began). The
+her back at the last waypoint, or the start marker (in a play-test, where the test began). The
 world stays as she left it: seals, gates, crates, score, and the summit's
 foes with their damage.
 
@@ -162,7 +202,8 @@ completability check counts them as cleared away, since Mei Lee can always
 remove them. What a crate holds is drawn by lot from its room and place, so
 it is always the same (the chances are in the `[items]` settings). Books
 show the pages of `MeiLee/data/chronicle.txt` in the order they are found;
-the tests check that there is a page for every book.
+the tests check that there is a page for every book. The first is the
+ferryman's, in the bothy where the game begins.
 
 ```
 python -m MeiLee.levelcheck
@@ -181,18 +222,20 @@ net beside the pit that Mei Lee grabs instead of jumping. Spikes and blades
 need headroom for a full jump (seven free rows above the floor, shut gates
 counted as ceiling); it lists those that lack it, and they should go. Blades
 turn back by themselves a few tiles before a low doorway
-(`hazards.blade_clearance`). The editor's F5 runs all these checks.
+(`hazards.blade_clearance`). It lists foes walled in where Mei Lee never
+comes, and places on the river from which she could not get on. The editor's
+F5 runs all these checks.
 
 ## Foes
 
-Each kind of foe has its own way of fighting (`world._fighter_think`,
-`_golem_think`, `_archer_think`, `_warden_think`, `_chariot_think`), and
-they share one way of getting about. When a Crow, Golem, archer or the
+Each kind of foe has its own way of fighting: a `Tactics` of its own
+(`world/crow.py`, `golem.py`, `terracotta.py` and `warden.py`). They share one
+way of getting about, the `Footwork`. When a Crow, Golem, archer or the
 Warden is not on Mei Lee's floor (the floor she stands on, or is above,
 that it could walk to from where it stands), it plans a route to that floor
-(`world._follow_route`) with `routes.Planner`, on the room as foes see it
+(`Footwork.follow_route`) with `routes.Planner`, on the room as foes see it
 (the sealed `RoomView`). The planner knows only the moves the kind has
-(`world._moves`):
+(`Footwork._moves`):
 
 * everyone walks, and kicks a standing barrel out of its way (Golems roll
   it) when kicking is switched on (`enemies.kick_every`,
@@ -223,49 +266,60 @@ foe keeps to its old ways meanwhile).
 
 Flames and blades come and go, so they are not part of a route. Walking
 foes wait beside a vent from the moment it is set off until its flame has
-burnt out (`world._vent_hot`, `_flame_ahead`), do not follow a blade
+burnt out (`Hazards.vent_hot`, `flame_ahead`), do not follow a blade
 sliding away from them, and when a blade comes at them
 (`enemies.blade_wary`) they hop or leap over it if they land safely, or
-back away (`world._dodge_blade`). The Warden and the chariot take no harm
+back away (`Footwork.dodge_blade`). The Warden and the chariot take no harm
 from either. The chariot does not plan: it races wall to wall.
 
 ## Code
 
 ```
 MeiLee/
-  level.py      tile legend, room file format, validation
-  physics.py    bodies on tiles: gravity, walls, one-way platforms, ladders
-  world.py      the rules: Mei Lee, enemies, hazards, seals, gates, rooms (no pygame)
-  routes.py     how foes plan their way to Mei Lee with the moves they have (no pygame)
-  animation.py  which pose and frame a figure shows (pure)
-  poses.py      skeletons: joint angles to joint positions, run and walk cycles, cloth
-  raster.py     lit shapes to pixel art: tones, contact shadows, outlines
-  figures.py    Mei Lee, the Crow, the Golem and the Warden: costumes and moves
-  items.py      crates, barrels, books and treasures: the rules' side (no pygame)
-  props.py      crates, barrels, lecterns, treasures and bursts, drawn at any detail
-  palette.py    each theme's colours, and helpers to mix and shade them
-  scenery.py    backdrops, tiles, seals, flames and blades for every theme, at any detail
-  vistas.py     scenes standing close behind a room: temple, bamboo, waterfall, terraces, ...
-  interiors.py  scenes behind the caves and halls: crystals, a smelter, the library, the great bell, ...
-  ambience.py   what moves in the backdrops: clouds, birds, smoke, snow, water, lamps, steam, sparks
-  ending.py     the ending: the great seal made whole, the village, the festival
-  village.py    Mei Lee's village and its people, for the ending
-  render.py     frames: playfield, status line, map, title and ending
-  scroll.py     the title's hanging scroll and its drifting story
-  script.py     the handwritten broad-pen script, every letter as pen strokes
-  editor.py     the visual level editor
-  audio.py      sound effects and jingles synthesised with numpy; plays the music
-  music.py      music composed by code: pentatonic tunes per room theme, a
-                battle track for the summit, a quiet and a victorious one for the
-                ending, synthesised instruments, seamless loops
-  levelcheck.py can the game be finished?
-  config.py     every setting, TOML layering, generated documentation
-  font.py       the game's 5x7 pixel font
-  app.py        window, fixed-timestep loop, scenes
-  icon.py       the game's icon at every size, for the windows and the built programs
-  data/rooms.txt  the forty-two rooms
-  data/story.txt  the backstory on the title scroll
-  data/chronicle.txt  the ten pages found in books
+  the rules (no pygame)
+    level/        the tile legend, rooms and their file format, checks that they fit together
+    physics.py    bodies on tiles: gravity, walls, one-way platforms, ladders
+    world/        the game as it is played: see below
+    routes.py     how foes plan their way to Mei Lee with the moves they have
+    river.py      the punt, and the jade hidden along the banks
+    blocks.py     drums, crumbling ledges, ice and icicles
+    items.py      crates, barrels, books and treasures
+    animation.py  which pose and frame a figure shows
+    levelcheck.py can the game be finished?
+    config.py     every setting, TOML layering, generated documentation
+  figures
+    poses.py      skeletons: joint angles to joint positions, run and walk cycles, cloth
+    raster.py     lit shapes to pixel art: tones, contact shadows, outlines
+    figures/      a module per figure: costume and moves; the cast; the cached drawer
+  scenery
+    palette.py    each theme's colours, and helpers to mix and shade them
+    scenery/      backdrops, tiles, and the seals, flames and blades, for every theme
+    vistas/       scenes standing close behind a room: temple, bamboo, waterfall, ...
+    interiors/    scenes behind the caves and halls: crystals, a smelter, the library, ...
+    riverside.py  scenes along the river: the village, the marsh, the willows, the meadows
+    waterside.py  the water, the stilts and rails, and the hiding places
+    ambience/     what moves in the backdrops: clouds, birds, smoke, snow, water, lamps, ...
+    props.py      crates, barrels, lecterns and treasures
+    blockart.py   drums, crumbling ledges, ice, icicles and lanterns
+    bursts.py     splinters, leaves, sparkles, points: what flies about for a moment
+  the picture
+    render/       frames, from painters: room, river, action, status bar, map, scenes
+    ending/       the ending in two acts, its cues, and the great seal
+    village.py    Mei Lee's village and its people
+    scroll.py     the title's hanging scroll and its drifting story
+    script.py     the handwritten broad-pen script, every letter as pen strokes
+    font.py, text.py  the 5x7 pixel font, and words drawn in it
+    icon.py       the game's icon at every size
+  sound
+    audio.py      sound effects and jingles synthesised with numpy; plays the music
+    music.py      music composed by code, one style per theme and occasion
+  the program
+    app.py        window, fixed-timestep loop, scenes
+    editor/       the visual level editor: see below
+  data/
+    rooms.txt     the fifty rooms
+    story.txt     the backstory on the title scroll
+    chronicle.txt the eleven pages found in books
 tools/
   readme_shots.py  stages and saves the README's screenshots
 packaging/
@@ -274,8 +328,38 @@ packaging/
   check.py      starts a finished program to see that it plays and edits
 ```
 
-The rules (`world.py`, `items.py`, `physics.py`, `level.py`,
-`animation.py`) never import pygame, so they are tested headless.
+A package's `__init__.py` names what the rest of the game may use; private
+names (`_like_this`) stay inside their module. New subpackages go in the
+`packages` list of `pyproject.toml`.
+
+**`world/`** keeps the state apart from the rules. `state.py` holds plain
+data (`GameState`, `Player`, `Enemy`, ...), `view.py` the room as bodies meet
+it. `Game` ties together one `System` for each part of the rules and runs
+them in order, one tick at a time:
+
+| System | Module | Its part |
+| --- | --- | --- |
+| `game.hero` | `hero.py` | Mei Lee: running, jumping, climbing, fighting, being hurt |
+| `game.voyage` | `voyage.py` | the punt, swimming, searching for jade, holding it up |
+| `game.foes` | `foes.py` | foes appear, take blows, fall and get up; their bolts and fire |
+| `game.footwork` | `footwork.py` | how foes get about: walk, hop, climb, follow a route |
+| `game.hazards` | `hazards.py` | spikes, flame vents and blades |
+| `game.contraptions` | `contraptions.py` | drums, crumbling ledges, ice and icicles |
+| `game.goods` | `goods.py` | crates, barrels, treasures and books |
+| `game.locks` | `locks.py` | seals and gates |
+| `game.passage` | `passage.py` | from room to room, and who follows |
+
+What a kind of foe does with its turn is a `Tactics`: `think` when it is free
+to act, `release` when a wind-up ends, `lands`, `reels` and `falls`. `traits.py`
+holds the numbers that differ between kinds. A new foe is a `Kind`, its
+`Traits`, a `Tactics`, its `Moves`, and a figure.
+
+**`editor/`** keeps the map apart from the window. `Document` holds the rooms
+being edited with undo, painting and the checks, and never draws. `Editor`
+(`window.py`) turns keys and mouse into changes to the document; the canvas,
+the bars, the side panel and the overlays are a `View` each. `catalogue.py`
+says which blocks there are and what they are for: a new block needs an entry
+there to appear in the panel (a test insists on it).
 
 ## Tests
 

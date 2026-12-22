@@ -69,7 +69,7 @@ class Canvas:
     """Collects lit shapes at high resolution and reduces them to a sprite."""
 
     def __init__(self, width: int, height: int, anchor: tuple[int, int], materials: dict[str, Material],
-                 detail: int = 1):
+                 detail: int = 1) -> None:
         self.detail = detail
         self.samples = max(2, math.ceil(SUPERSAMPLE / detail))
         self.width, self.height = width * detail, height * detail       # pixels
@@ -85,7 +85,7 @@ class Canvas:
         self._pixels: list[tuple[Point, str, int]] = []
 
     # ------------------------------------------------------------ sampling
-    def _grid(self, x0: float, y0: float, x1: float, y1: float):
+    def _grid(self, x0: float, y0: float, x1: float, y1: float) -> tuple:
         """Sample positions (figure units) covering a box, and the slices they occupy."""
         ax, ay, rate = self.anchor[0], self.anchor[1], self.rate
         j0 = max(0, math.floor((x0 + ax) * rate))
@@ -99,7 +99,8 @@ class Canvas:
         x, y = np.meshgrid(xs, ys)
         return (slice(i0, i1), slice(j0, j1)), x, y
 
-    def _put(self, where, inside: np.ndarray, light: np.ndarray, material: str, layer: int, dim: float) -> None:
+    def _put(self, where: tuple[slice, slice], inside: np.ndarray, light: np.ndarray, material: str, layer: int,
+             dim: float) -> None:
         mat = self.materials[self.index[material]]
         value = np.ones_like(light) if mat.emissive else (AMBIENT + (1 - AMBIENT) * light) * dim
         self.mat[where][inside] = self.index[material]
@@ -178,13 +179,24 @@ class Canvas:
         self._pixels.append((point, material, tone))
 
     # ------------------------------------------------------------- reduce
+    def _drawn_on(self, margin: int) -> tuple[int, int, int, int]:
+        """The pixel rows and columns (top, bottom, left, right) that hold the figure, with a margin round it."""
+        covered = self.mat >= 0
+        rows, columns = np.flatnonzero(covered.any(axis=1)), np.flatnonzero(covered.any(axis=0))
+        if not len(rows):
+            return 0, 1, 0, 1
+        s = self.samples
+        return (max(0, int(rows[0]) // s - margin), min(self.height, int(rows[-1]) // s + 1 + margin),
+                max(0, int(columns[0]) // s - margin), min(self.width, int(columns[-1]) // s + 1 + margin))
+
     def to_surface(self) -> pygame.Surface:
         """Reduce to a sprite with tones, contact shadows and an outline."""
-        h, w, s = self.height, self.width, self.samples
-        reach = max(1, self.detail // 2)            # outline and contact-shadow thickness, pixels
+        s, reach = self.samples, max(1, self.detail // 2)       # reach: outline and contact-shadow thickness, pixels
+        top, bottom, left, right = self._drawn_on(reach + 1)
+        h, w = bottom - top, right - left
 
         def blocks(a: np.ndarray) -> np.ndarray:
-            return a.reshape(h, s, w, s).swapaxes(1, 2).reshape(h, w, s * s)
+            return a[top * s:bottom * s, left * s:right * s].reshape(h, s, w, s).swapaxes(1, 2).reshape(h, w, s * s)
 
         mat, light, layer = blocks(self.mat), blocks(self.light), blocks(self.layer)
         covered = mat >= 0
@@ -238,12 +250,13 @@ class Canvas:
             rgba[ring, :3] = dark[ring]
             rgba[ring, 3] = 255
             filled, owner = grown, grown_owner
+        picture = np.zeros((self.height, self.width, 4), np.uint8)
+        picture[top:bottom, left:right] = rgba
         dot = max(1, self.detail // 2)
         for (x, y), material, t in self._pixels:
             px = math.floor((x + self.anchor[0]) * self.detail)
             py = math.floor((y + self.anchor[1]) * self.detail)
-            if 0 <= px < w - dot and 0 <= py < h - dot:
-                rgba[py:py + dot, px:px + dot, :3] = palette[self.index[material], t]
-                rgba[py:py + dot, px:px + dot, 3] = 255
-        surface = pygame.image.frombytes(np.ascontiguousarray(rgba).tobytes(), (w, h), "RGBA")
-        return surface
+            if 0 <= px < self.width - dot and 0 <= py < self.height - dot:
+                picture[py:py + dot, px:px + dot, :3] = palette[self.index[material], t]
+                picture[py:py + dot, px:px + dot, 3] = 255
+        return pygame.image.frombytes(picture.tobytes(), (self.width, self.height), "RGBA")

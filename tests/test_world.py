@@ -73,14 +73,15 @@ def test_a_flame_vent_waits_for_a_figure_then_burns_half_a_second_later() -> Non
     g = game(room("a", ["..P", "#########v###" + "#" * 27]))
     vent = (9, 21)
     run(g, Controls(), 3.0)
-    assert g.vent_since(vent) is None and not g.vent_burning(vent)       # nobody passed: it rests
-    while g.vent_since(vent) is None:
+    assert g.hazards.vent_since(vent) is None               # nobody passed: it rests
+    assert not g.hazards.vent_burning(vent)
+    while g.hazards.vent_since(vent) is None:
         g.update(Controls(right=True), STEP)
     set_off, x = g.state.room_time, g.state.player.body.x
     events = run(g, Controls(right=True), hz.vent_delay - 2 * STEP)
-    assert not g.vent_burning(vent) and "flame" not in events and "hurt" not in events
+    assert not g.hazards.vent_burning(vent) and "flame" not in events and "hurt" not in events
     events = run(g, Controls(right=True), 3 * STEP)
-    assert g.vent_burning(vent) and events.count("flame") == 1
+    assert g.hazards.vent_burning(vent) and events.count("flame") == 1
     assert g.state.player.body.x > x and g.state.room_time - set_off >= hz.vent_delay
 
 
@@ -91,10 +92,11 @@ def test_a_vent_burns_out_rests_and_burns_whoever_stands_on_it() -> None:
     events = run(g, Controls(), hz.vent_delay + 0.1)
     assert "hurt" in events and events.count("flame") == 1
     run(g, Controls(), hz.vent_active + hz.vent_rest + 2.0)
-    assert g.vent_since(vent) is None and not g.vent_burning(vent)       # knocked off: it burnt out and rests
+    assert g.hazards.vent_since(vent) is None               # knocked off: it burnt out and rests
+    assert not g.hazards.vent_burning(vent)
     g.state.player.body.x = 8.5 * TILE
     events = run(g, Controls(), hz.vent_delay + 0.1)
-    assert events.count("flame") == 1 and g.vent_burning(vent)           # ready again for the next figure
+    assert events.count("flame") == 1 and g.hazards.vent_burning(vent)           # ready again for the next figure
 
 
 def test_a_foe_sets_a_vent_off_too() -> None:
@@ -135,7 +137,7 @@ def test_spikes_knock_enemies_down_without_points() -> None:
 def test_points_buy_extra_lives() -> None:
     g = game(room("a", [".....P", FLOOR]))
     lives = g.state.lives
-    g._add_score(GameConfig().extra_life_every * 2)
+    g.add_score(GameConfig().extra_life_every * 2)
     assert g.state.lives == lives + 2
 
 
@@ -144,7 +146,7 @@ def warden_room(*overrides: str):
 
 
 def test_the_warden_throws_high_and_low_discs_in_turn() -> None:
-    g = warden_room("enemies.warden_throw_every=0.5")
+    g = warden_room("enemies.warden_acts=['hlh']")
     heights = []
     for _ in range(400):
         g.update(Controls(down=True), STEP)
@@ -155,14 +157,10 @@ def test_the_warden_throws_high_and_low_discs_in_turn() -> None:
 
 
 def test_a_high_disc_passes_over_a_ducking_mei() -> None:
-    g = warden_room("enemies.warden_throw_every=100")
-    run(g, Controls(), 1.2)
-    warden = g.state.enemies[0]
-    warden.throw_timer = 0.0
+    g = warden_room("enemies.warden_acts=['h']")
     blows = g.state.blows
-    for _ in range(200):
-        g.update(Controls(down=True), STEP)
-        warden.throw_timer = 100.0
+    events = run(g, Controls(down=True), 5.0)
+    assert "throw" in events
     assert g.state.blows == blows
 
 
@@ -171,7 +169,9 @@ def test_beating_the_warden_wins_the_game() -> None:
     run(g, Controls(), 1.2)
     warden = g.state.enemies[0]
     assert warden.kind is Kind.WARDEN
-    g._damage_enemy(warden, warden.hp, 1)
+    for _ in g.cfg.enemies.warden_acts:                       # no blow reaches past the end of an act
+        assert warden.mode is not Mode.DEFEATED
+        g.foes.damage(warden, warden.hp, 1)
     assert warden.mode is Mode.DEFEATED
     events = run(g, Controls(), GameConfig().victory_delay + 0.1)
     assert "victory" in events and g.state.phase is Phase.VICTORY

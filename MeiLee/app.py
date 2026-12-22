@@ -56,7 +56,7 @@ def fit_scale(picture: tuple[int, int]) -> float:
 class App:
     """Owns the window and runs the scenes."""
 
-    def __init__(self, cfg: Config, rooms: dict[str, Room], screenshots: Path | None = None):
+    def __init__(self, cfg: Config, rooms: dict[str, Room], screenshots: Path | None = None) -> None:
         self.cfg, self.rooms = cfg, rooms
         pygame.init()
         sc = cfg.screen

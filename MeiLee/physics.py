@@ -22,6 +22,7 @@ from typing import Protocol
 
 from .level import SOLID, TILE, Tile
 
+FRICTION = 6.0                 # decay rate of knock-back speed (1/s)
 EPS = 1e-6
 MAX_STEP = 4.0
 
@@ -30,6 +31,9 @@ class TileView(Protocol):
     """What physics needs to know about a room: the tile at a column and row."""
 
     def kind(self, column: int, row: int) -> Tile: ...
+
+
+Box = tuple[float, float, float, float]      # left, top, right, bottom
 
 
 @dataclass(slots=True)
@@ -58,14 +62,17 @@ class Body:
     def top(self) -> float:
         return self.y - self.height
 
+    def take_off(self, vx: float, vy: float) -> None:
+        """Leave the ground."""
+        self.vx, self.vy, self.grounded, self.apex = vx, vy, False, self.y
+
     def columns(self) -> range:
         return range(math.floor(self.left / TILE), math.floor((self.right - EPS) / TILE) + 1)
 
     def rows(self) -> range:
         return range(math.floor(self.top / TILE), math.floor((self.y - EPS) / TILE) + 1)
 
-    def box(self) -> tuple[float, float, float, float]:
-        """Left, top, right, bottom."""
+    def box(self) -> Box:
         return self.left, self.top, self.right, self.y
 
     @property
@@ -74,11 +81,11 @@ class Body:
         return math.floor(self.x / TILE)
 
 
-def overlaps(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> bool:
+def overlaps(a: Box, b: Box) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def tile_box(column: int, row: int, inset: float = 0.0) -> tuple[float, float, float, float]:
+def tile_box(column: int, row: int, inset: float = 0.0) -> Box:
     x, y = column * TILE, row * TILE
     return x + inset, y + inset, x + TILE - inset, y + TILE - inset
 
@@ -116,6 +123,15 @@ def fits(body: Body, view: TileView, height: float | None = None) -> bool:
     top = body.y - (body.height if height is None else height)
     rows = range(math.floor(top / TILE), math.floor((body.y - EPS) / TILE) + 1)
     return not any(is_solid(view, c, r) for r in rows for c in body.columns())
+
+
+def widen(body: Body, half_width: float, view: TileView) -> bool:
+    """Take back the full width after climbing, if it fits here."""
+    narrow, body.half_width = body.half_width, half_width
+    if fits(body, view):
+        return True
+    body.half_width = narrow
+    return False
 
 
 def _step_x(body: Body, view: TileView, dx: float) -> bool:
@@ -165,6 +181,8 @@ def _step_up(body: Body, view: TileView, dy: float) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class MoveResult:
+    """What a body met while it moved."""
+
     landed: bool = False
     fall: float = 0.0            # height from the apex to the landing point
     hit_wall: bool = False

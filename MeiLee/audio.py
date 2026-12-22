@@ -50,12 +50,28 @@ def phrase(steps: tuple[int, ...], beat: float, rate: int, wave: str = "triangle
     return np.concatenate([tone(_note(s), beat, rate, wave, decay=4.0, volume=0.45) for s in steps])
 
 
+def _swell(samples: np.ndarray) -> np.ndarray:
+    """Rising from silence to full and quickly gone again."""
+    share = np.linspace(0, 1, len(samples), dtype=np.float32)
+    return samples * share * np.minimum(1, (1 - share) * 8)
+
+
 def _mix(*parts: np.ndarray) -> np.ndarray:
     length = max(len(p) for p in parts)
     out = np.zeros(length, dtype=np.float32)
     for p in parts:
         out[:len(p)] += p
     return out
+
+
+def _trophy(rate: int) -> np.ndarray:
+    """A find held high: a quick run up to a ringing chord, with jade chimes falling over it."""
+    run = [tone(_note(step), 0.075, rate, "triangle", decay=9, volume=0.38) for step in (5, 7, 8, 10)]
+    chord = _mix(*(tone(_note(step), 1.3, rate, "triangle", decay=2.6, volume=0.2) for step in (10, 12, 13, 15)),
+                 *(np.concatenate([np.zeros(int((0.09 * k + 0.05) * rate), np.float32),
+                                   tone(_note(step) * 2, 0.5, rate, "sine", decay=9, volume=0.13)])
+                   for k, step in enumerate((15, 18, 17, 15, 13, 15, 20))))
+    return np.concatenate([*run, chord])
 
 
 def synthesize(rate: int) -> dict[str, np.ndarray]:
@@ -97,9 +113,40 @@ def synthesize(rate: int) -> dict[str, np.ndarray]:
         "stumble": _mix(tone(150, 0.15, rate, "sine", slide=0.5, decay=20, volume=0.4), noise(0.1, rate, 40, 0.3)),
         "deflect": _mix(tone(880, 0.12, rate, "triangle", slide=0.8, decay=18, volume=0.3),
                         noise(0.08, rate, 50, 0.3, seed=12)),
+        "deny": _mix(tone(520, 0.1, rate, "square", slide=0.7, decay=30, volume=0.22),     # a blow glancing off scales
+                     tone(1240, 0.16, rate, "triangle", slide=0.95, decay=20, volume=0.22),
+                     noise(0.05, rate, 60, 0.3, seed=16)),
+        "inhale": _mix(_swell(noise(0.45, rate, 0, 0.3, seed=60)),                 # a great breath drawn in
+                       tone(70, 0.4, rate, "sine", slide=1.9, decay=3, volume=0.2)),
+        "dazed": _mix(tone(430, 0.5, rate, "sine", slide=0.55, decay=5, volume=0.28),     # winded: a falling groan
+                      tone(108, 0.5, rate, "square", slide=0.6, decay=6, volume=0.14)),
+        "roar": _mix(noise(1.1, rate, 2.4, 0.5, seed=61),
+                     tone(74, 1.1, rate, "square", slide=0.6, decay=2.2, volume=0.24),
+                     tone(111, 1.0, rate, "square", slide=0.5, decay=2.6, volume=0.14)),
         "enemy": tone(110, 0.2, rate, "triangle", slide=1.3, decay=8, volume=0.3),
         "flame": _mix(noise(0.5, rate, 5, 0.3, seed=15),                          # a vent catching: a soft roar
                       tone(65, 0.45, rate, "sine", slide=1.4, decay=6, volume=0.25)),
+        "pole": _mix(noise(0.35, rate, 9, 0.12, seed=40),
+                     tone(210, 0.16, rate, "sine", slide=0.6, decay=18, volume=0.14)),
+        "aboard": _mix(tone(120, 0.16, rate, "sine", slide=0.7, decay=20, volume=0.4),       # feet on hollow planks
+                       noise(0.3, rate, 12, 0.14, seed=41)),
+        "splash": _mix(noise(0.6, rate, 7, 0.45, seed=42),
+                       tone(260, 0.25, rate, "sine", slide=0.4, decay=12, volume=0.2)),
+        "search": np.concatenate([noise(0.12, rate, 22, 0.16, seed=43 + k) for k in range(4)]),       # rustling
+        "empty": _mix(tone(196, 0.1, rate, "triangle", decay=22, volume=0.25), noise(0.08, rate, 40, 0.1, seed=48)),
+        "gem": _trophy(rate),
+        "drum": _mix(tone(82, 0.55, rate, "sine", slide=0.72, decay=7, volume=0.75),                  # a temple drum
+                     tone(164, 0.2, rate, "sine", slide=0.8, decay=16, volume=0.25),
+                     noise(0.05, rate, 60, 0.35, seed=50)),
+        "creak": _mix(tone(140, 0.4, rate, "square", slide=1.5, decay=6, volume=0.07),
+                      noise(0.3, rate, 12, 0.1, seed=51)),
+        "crumble": _mix(noise(0.4, rate, 9, 0.35, seed=52),
+                        tone(105, 0.3, rate, "sine", slide=0.5, decay=10, volume=0.3)),
+        "crack": _mix(noise(0.05, rate, 70, 0.35, seed=53), tone(1900, 0.12, rate, "triangle", slide=0.8, decay=30,
+                                                                 volume=0.16)),
+        "shatter": _mix(noise(0.3, rate, 16, 0.3, seed=54),
+                        *(tone(_note(step) * 3, 0.35, rate, "sine", decay=14, volume=0.09)
+                          for step in (9, 11, 14, 17))),
         **{f"shard {k}": _mix(tone(_note(step), 0.5, rate, "sine", decay=9, volume=0.3),     # jade on jade
                               tone(_note(step) * 2.76, 0.2, rate, "sine", decay=24, volume=0.14),
                               noise(0.02, rate, 80, 0.12, seed=20 + k))
@@ -120,7 +167,7 @@ class Audio:
     """Plays the synthesised sounds through pygame's mixer, if there is one."""
 
     def __init__(self, enabled: bool, volume: float, rate: int, music: bool = True, music_volume: float = 0.3,
-                 fade: float = 1.2):
+                 fade: float = 1.2) -> None:
         self.sounds: dict[str, object] = {}
         self.music_on, self.music_volume, self.fade_ms = music, music_volume, int(fade * 1000)
         self._tracks: dict[str, object] = {}

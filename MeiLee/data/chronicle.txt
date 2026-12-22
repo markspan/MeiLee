@@ -3,6 +3,13 @@
 ; each page should make sense on its own. '#' starts a page and is its
 ; heading; blank lines end a paragraph. Keep a page to about 60 words.
 
+# The Ferryman's Page
+
+Daughter: take the punt and let the river carry you to the meadows. It never
+flows back. We hid our jade along the banks, in jars and baskets, in hay and
+hollow trees. Kneel and search, and watch for a glint. When all of it is
+found, the river gate will open for you.
+
 # The First Page
 
 The monastery was raised by the nun Lan Yue, who carried its first stone up

@@ -17,13 +17,15 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import resources
 
 import numpy as np
 import pygame
 
-from .scenery import _noise, _surface_from, shade
+from .palette import shade
+from .scenery import noise, surface_from
 from .script import Script, wrap_to_width
 
 UNROLL_TIME = 1.6          # s for the roller to drop
@@ -47,6 +49,8 @@ TEXT_PAD = 7
 
 @dataclass(frozen=True, slots=True)
 class Line:
+    """One line on the scroll."""
+
     text: str
     kind: str              # "heading", "text", "red" or "gap"
 
@@ -98,8 +102,8 @@ def paint_paper(w: int, h: int, d: int, rng: random.Random) -> pygame.Surface:
     """Aged paper: stains, fibres, a darker edge, yellowed patches and faint folds."""
     nrng = np.random.default_rng(rng.randrange(1 << 30))
     base = np.array(PAPER, np.float32)
-    stains = _noise(w, h, 30 * d, nrng)
-    fibres = _noise(w, -(-h // 6), 2 * d, nrng).repeat(6, axis=0)[:h]
+    stains = noise(w, h, 30 * d, nrng)
+    fibres = noise(w, -(-h // 6), 2 * d, nrng).repeat(6, axis=0)[:h]
     ys, xs = np.mgrid[0:h, 0:w]
     edge = np.minimum(np.minimum(xs, w - 1 - xs) / (10 * d), np.minimum(ys, h - 1 - ys) / (8 * d))
     vignette = 0.78 + 0.22 * np.clip(edge, 0, 1) ** 0.6
@@ -110,7 +114,7 @@ def paint_paper(w: int, h: int, d: int, rng: random.Random) -> pygame.Surface:
         cx, cy, r = rng.uniform(0, w), rng.uniform(0, h), rng.uniform(6, 16) * d
         spot = np.exp(-((xs - cx) ** 2 + (ys - cy) ** 2) / (2 * r * r))[..., None]
         rgb *= 1 - 0.12 * spot * np.array([0.6, 0.8, 1.0], np.float32)
-    paper = _surface_from(np.clip(rgb, 0, 255).astype(np.uint8))
+    paper = surface_from(np.clip(rgb, 0, 255).astype(np.uint8))
     for k in range(1, 3):                                    # faint fold marks
         y = k * h // 3
         paper.fill(shade(PAPER, 0.94), (0, y, w, max(1, d // 3)))
@@ -118,7 +122,7 @@ def paint_paper(w: int, h: int, d: int, rng: random.Random) -> pygame.Surface:
     return paper
 
 
-def layout_story(paragraphs: list[tuple[str, str]], wrap) -> list[Line]:
+def layout_story(paragraphs: list[tuple[str, str]], wrap: Callable[[str], list[str]]) -> list[Line]:
     """The story as lines on the scroll: headings and red lines alone, paragraphs wrapped by ``wrap``."""
     out: list[Line] = []
     for kind, text in paragraphs:
@@ -134,7 +138,7 @@ def layout_story(paragraphs: list[tuple[str, str]], wrap) -> list[Line]:
 class Scroll:
     """Draws the hanging scroll; build once per detail, then :meth:`draw` every frame."""
 
-    def __init__(self, detail: int, paragraphs: list[tuple[str, str]] | None = None):
+    def __init__(self, detail: int, paragraphs: list[tuple[str, str]] | None = None) -> None:
         self.d = d = detail
         self.text_width = (PAPER_W - 2 * TEXT_PAD) * d
         self.hands = {"text": Script(7.2 * d, INK, seed=11), "red": Script(7.8 * d, RED_INK, seed=12),
@@ -307,7 +311,7 @@ class PageCards:
     PAD = 9                # units of paper around the text
     BORDER = 4             # units of silk around the paper
 
-    def __init__(self, detail: int, pages: list[tuple[str, list[str]]] | None = None):
+    def __init__(self, detail: int, pages: list[tuple[str, list[str]]] | None = None) -> None:
         self.d = detail
         self.pages = pages if pages is not None else load_chronicle()
         self.body = Script(6.6 * detail, INK, seed=21)

@@ -13,7 +13,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from .config import ConfigError, load_config, to_toml
+from .config import Config, ConfigError, load_config, to_toml
 from .level import LevelError, Room, load_rooms, own_rooms_file, rooms_file, validate
 
 
@@ -52,7 +52,7 @@ def warn(title: str, text: str) -> None:
         pygame.display.message_box(title, text, "warn")
 
 
-def main(argv: list[str] | None = None) -> int:
+def arguments() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="meilee", description="The Adventures of Mei Lee, a martial-arts platformer.")
     parser.add_argument("--config", type=Path, help="TOML file with settings to change")
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
@@ -65,8 +65,45 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rooms", type=Path, help="play or edit this room file instead of the game's own")
     parser.add_argument("--screenshots", type=Path, help="F12 saves screenshots here")
     parser.add_argument("--write-config", type=Path, help="write every setting with comments and exit")
-    args = parser.parse_args(argv)
+    return parser
 
+
+def edit(cfg: Config, path: Path | None, start: str | None) -> int:
+    """Open the level editor on ``path``, or on the map that is the player's to change."""
+    from .editor import run_editor  # pygame only when actually editing
+    title = "Mei Lee: level editor"
+    try:
+        path = path or editable_rooms()
+    except OSError as exc:
+        warn(title, f"Your map cannot be kept next to the program:\n{exc}\n\n"
+                    "Move the program to a folder of your own, or use --rooms FILE.")
+        return 1
+    unreadable = read_rooms(path)[1] if path else ""
+    if unreadable:
+        warn(title, f"{path} cannot be opened:\n{unreadable}\n\n"
+                    "Mend it in a text editor, or move it away to start afresh.")
+        return 1
+    run_editor(cfg, path, start)
+    return 0
+
+
+def rooms_to_play(cfg: Config, path: Path | None) -> tuple[Config, dict[str, Room]]:
+    """The rooms in ``path``, else the player's own map if there is one, else the game's (and the window's title)."""
+    if path is not None:
+        return cfg, load_rooms(path)
+    rooms, wrong = own_rooms()
+    if rooms is not None:
+        title = f"{cfg.screen.window_title}: your own map"
+        return dataclasses.replace(cfg, screen=dataclasses.replace(cfg.screen, window_title=title)), rooms
+    if wrong:
+        warn("Mei Lee: your own map", "rooms.txt next to the program cannot be played, so this is the game's own "
+                                      "map.\n\n" + "\n".join(wrong[:8]))
+    return cfg, load_rooms(None)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = arguments()
+    args = parser.parse_args(argv)
     overrides = list(args.set)
     if args.scale:
         overrides.append(f"screen.scale={args.scale}")
@@ -80,32 +117,9 @@ def main(argv: list[str] | None = None) -> int:
         args.write_config.write_text(to_toml(cfg), encoding="utf-8")
         return 0
     if args.edit is not None:
-        from .editor import run_editor  # pygame only when actually editing
-        try:
-            path = args.rooms or editable_rooms()
-        except OSError as exc:
-            warn("Mei Lee: level editor", f"Your map cannot be kept next to the program:\n{exc}\n\n"
-                                          "Move the program to a folder of your own, or use --rooms FILE.")
-            return 1
-        unreadable = read_rooms(path)[1] if path else ""
-        if unreadable:
-            warn("Mei Lee: level editor", f"{path} cannot be opened:\n{unreadable}\n\n"
-                                          "Mend it in a text editor, or move it away to start afresh.")
-            return 1
-        run_editor(cfg, path, args.edit or None)
-        return 0
-    rooms = None
-    if args.rooms is None:
-        rooms, wrong = own_rooms()
-        if rooms is not None:
-            title = f"{cfg.screen.window_title}: your own map"
-            cfg = dataclasses.replace(cfg, screen=dataclasses.replace(cfg.screen, window_title=title))
-        elif wrong:
-            warn("Mei Lee: your own map", "rooms.txt next to the program cannot be played, so this is the game's own "
-                                          "map.\n\n" + "\n".join(wrong[:8]))
-    rooms = rooms or load_rooms(args.rooms)
-    problems = validate(rooms)
-    if problems:
+        return edit(cfg, args.rooms, args.edit or None)
+    cfg, rooms = rooms_to_play(cfg, args.rooms)
+    if problems := validate(rooms):
         print("\n".join(problems), file=sys.stderr)
         return 1
     if cfg.game.start_room and cfg.game.start_room not in rooms:

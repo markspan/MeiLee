@@ -1,24 +1,23 @@
-"""Art for the things to find and use: crates, barrels, books on lecterns, treasures and bursts.
+"""Art for the things to find and use: crates, barrels, books on lecterns and treasures.
 
 Everything is drawn by code at any ``detail`` (pixels per world unit) and
 kept once made. Round things (barrels, peaches, coins) are shaded per pixel
 with numpy, drawn a few times larger and smoothed down so their edges are
-soft; crates are drawn plank by plank. :func:`draw_burst` draws the short
-flourishes (splinters, staves, sparkles, paper shreds) as a pure function of
-their age.
+soft; crates are drawn plank by plank. What is left when they
+break is drawn in :mod:`MeiLee.bursts`.
 """
 
 from __future__ import annotations
 
 import math
-import random
+from collections.abc import Callable, Hashable
 
 import numpy as np
 import pygame
 
-from .items import BURST_LIFE, Burst, Loot
+from .items import Loot
 from .level import TILE
-from .scenery import PALETTES, Colour, mix, shade
+from .palette import PALETTES, Colour, shade
 
 SS = 3                                   # supersampling of the round things
 WOOD = (184, 132, 76)
@@ -30,7 +29,6 @@ PAPER = (240, 214, 112)
 RED_INK = (186, 40, 32)
 BARREL_STEPS = 8                         # drawings of a rolling barrel, half a turn apart in total
 BARREL_LOOK = 1.45                       # barrels are drawn this much bigger than their tile
-GRAVITY = 420.0                          # units/s^2, for the flying pieces of a burst
 
 
 def _from_rgba(rgba: np.ndarray) -> pygame.Surface:
@@ -51,12 +49,12 @@ def _soften(big: pygame.Surface, size: tuple[int, int]) -> pygame.Surface:
 class PropArt:
     """The props and treasures at one detail, drawn once and kept."""
 
-    def __init__(self, detail: int):
+    def __init__(self, detail: int) -> None:
         self.d = detail
         self.t = TILE * detail
         self._cache: dict[tuple, pygame.Surface] = {}
 
-    def _keep(self, key: tuple, make) -> pygame.Surface:
+    def _keep(self, key: tuple[Hashable, ...], make: Callable[[], pygame.Surface]) -> pygame.Surface:
         if key not in self._cache:
             self._cache[key] = make()
         return self._cache[key]
@@ -260,54 +258,3 @@ class PropArt:
         pygame.draw.line(big, RED_INK, (1.6 * u, 4.4 * u), (3.4 * u, 4.2 * u), ink)
         pygame.draw.line(big, RED_INK, (1.8 * u, 5.6 * u), (3.2 * u, 5.4 * u), ink)
         return _soften(big, (5 * d, 8 * d))
-
-
-# ----------------------------------------------------------------- bursts
-def _pieces(burst: Burst, count: int) -> list[tuple[float, float, float, float]]:
-    """Speeds (units/s), spin and size of the flying pieces, the same every frame."""
-    rng = random.Random(f"{burst.kind}:{burst.x:.1f}:{burst.y:.1f}")
-    return [(rng.uniform(-110, 110), rng.uniform(-170, -50), rng.uniform(-14, 14), rng.uniform(0.7, 1.3))
-            for _ in range(count)]
-
-
-def draw_burst(surface: pygame.Surface, burst: Burst, now: float, d: int, text) -> None:
-    """A burst as it is ``now`` (game time), in pixels at ``d`` per unit; ``text`` draws the points."""
-    age = now - burst.born
-    if not 0 <= age < BURST_LIFE:
-        return
-    x0, y0 = burst.x * d, burst.y * d
-    fade = 1 - age / BURST_LIFE
-    if burst.kind in ("splinters", "staves", "charm"):
-        colours = {"splinters": (WOOD, WOOD_DARK), "staves": (shade(WOOD, 0.95), IRON),
-                   "charm": (PAPER, RED_INK)}[burst.kind]
-        length, width = {"splinters": (2.6, 0.9), "staves": (4.5, 1.2), "charm": (1.8, 1.4)}[burst.kind]
-        for k, (vx, vy, spin, size) in enumerate(_pieces(burst, 10)):
-            if burst.kind == "charm":
-                vy *= 0.5                                         # paper flutters
-            px = x0 + vx * age * d
-            py = y0 + (vy * age + GRAVITY * age * age / (2 if burst.kind != "charm" else 6)) * d
-            a = spin * age
-            hl, hw = length * size * d / 2 * fade ** 0.3, width * size * d / 2
-            ca, sa = math.cos(a), math.sin(a)
-            corners = [(px + ca * ex - sa * ey, py + sa * ex + ca * ey)
-                       for ex, ey in ((-hl, -hw), (hl, -hw), (hl, hw), (-hl, hw))]
-            pygame.draw.polygon(surface, colours[k % 2], corners)
-        if burst.kind == "charm" and age < 0.4:
-            pygame.draw.circle(surface, mix(RED_INK, (255, 230, 200), age / 0.4), (x0, y0), (4 + 40 * age) * d,
-                               max(1, d // 2))
-    elif burst.kind == "sparkle":
-        if age > 0.6:
-            return
-        k = age / 0.6
-        colour = mix((255, 250, 220), (120, 100, 60), k)
-        for ray in range(8):
-            a = ray * math.pi / 4 + 0.3
-            r0, r1 = (2 + 8 * k) * d, (3 + 12 * k) * d
-            pygame.draw.line(surface, colour, (x0 + math.cos(a) * r0, y0 + math.sin(a) * r0),
-                             (x0 + math.cos(a) * r1, y0 + math.sin(a) * r1), max(1, d // 2))
-    elif burst.kind == "points":
-        label = f"+{burst.value}"
-        px = max(1, d // 2)
-        colour = mix((255, 236, 150), (150, 120, 60), age / BURST_LIFE)
-        text.draw(surface, label, round(x0 - text.width(label, px) / 2), round(y0 - (4 + 14 * age) * d), colour, px,
-                  shadow=True)

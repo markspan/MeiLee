@@ -20,8 +20,14 @@ Down by the river, Mei Lee, the ferryman's daughter, watched the last light
 go out on the peak. For seven summers the old hermit of the hollow had
 taught her to strike, to leap and to climb.
 
-She wrapped her hands, tied her golden sash and set out before sunrise.
+The village had hidden its own jade from the Crows, piece by piece, in jars
+and baskets along the river. Without it the old river gate stays shut, and
+there is no other way up to the monastery.
 
+She wrapped her hands, tied her golden sash, took her father's punt and
+pushed off before sunrise.
+
+! Find the hidden jade.
 ! Gather the jade seals.
 ! Open the gates.
 ! Free the summit.

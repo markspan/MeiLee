@@ -139,7 +139,7 @@ def _catmull_rom(points: list[Point], step: float) -> list[Point]:
 class Script:
     """Text in the scroll hand at one size and ink colour."""
 
-    def __init__(self, size: float, colour: Colour, seed: int = 1):
+    def __init__(self, size: float, colour: Colour, seed: int = 1) -> None:
         self.unit = size / 10                # pixels per grid unit
         self.colour = colour
         self.rng = random.Random(seed)

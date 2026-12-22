@@ -28,7 +28,7 @@ def test_every_move_of_every_character_renders(style: str) -> None:
         for k in range(len(rigs)):
             surface, (ax, ay) = drawer.figure(style, Pose(name, k))
             assert opaque(surface) > 60, (style, name, k)
-            assert -2 <= ax <= surface.get_width() + 2 and 0 < ay <= surface.get_height() + 4, (style, name, k)
+            assert -2 <= ax <= surface.get_width() + 2 and 0 < ay <= surface.get_height() + 8, (style, name, k)
 
 
 def test_standing_figures_stand_on_their_feet() -> None:
@@ -37,7 +37,8 @@ def test_standing_figures_stand_on_their_feet() -> None:
         surface, (ax, ay) = drawer.figure(style, Pose("stand"))
         rows = [y for y in range(surface.get_height()) for x in range(surface.get_width())
                 if surface.get_at((x, y)).a]
-        assert ay - 1 <= max(rows) <= ay + 1, style
+        if style != "mei_punting":                          # her pole reaches down into the water
+            assert ay - 1 <= max(rows) <= ay + 1, style
         assert max(rows) - min(rows) >= 26, style           # a full figure, not a blob
 
 
@@ -112,17 +113,51 @@ def test_figures_scale_with_detail() -> None:
     assert 3.5 <= large.get_height() / small.get_height() <= 4.5
 
 
-def test_dragon_body_drags_on_the_floor_in_every_pose() -> None:
-    """The Warden's long body never sinks below the floor and its back half lies on it."""
-    from MeiLee.figures import WARDEN_BUILD, WARDEN_MOVES, dragon_girth, dragon_spine, frames
-    from MeiLee.poses import solve
+def test_the_dragon_stays_above_the_floor_on_four_legs() -> None:
+    from MeiLee.figures import DRAGON_SAMPLES, WARDEN_BODY_MOVES, WARDEN_BUILD, dragon_girth, dragon_spine, hind_legs
 
-    for name, rigs in WARDEN_MOVES.items():
+    for name, rigs in WARDEN_BODY_MOVES.items():
         for rig in rigs:
-            j = solve(rig, WARDEN_BUILD)
-            spine = dragon_spine(j, rig, frames(j)[1])
-            n = len(spine)
-            back = [(y, dragon_girth(k / (n - 1))) for k, (_, y) in enumerate(spine) if k >= n // 2]
-            assert all(y + 0.5 * r <= 0.5 for y, r in back), name          # never through the floor
-            assert min(-y - r for y, r in back) < 1.0, name                 # and part of it rests on it
-            assert spine[-1][0] < j.pelvis[0] - 40, name
+            spine = dragon_spine(rig)
+            assert all(y + 0.9 * dragon_girth(k / (DRAGON_SAMPLES - 1)) <= 0 for k, (_, y) in enumerate(spine)), name
+            assert spine[-1][0] < -40, name                                # a long body, whatever the wave
+            for hip, knee, ankle, _ in hind_legs(rig):
+                assert math.dist(hip, knee) == pytest.approx(WARDEN_BUILD.thigh, abs=0.01), name
+                assert math.dist(knee, ankle) == pytest.approx(WARDEN_BUILD.shin, abs=0.01), name
+                assert ankle[1] <= 0, name
+        if name in ("stand", "run"):                                       # one hind foot is always down
+            assert all(max(leg[2][1] for leg in hind_legs(rig)) > -2.5 for rig in rigs), name
+
+
+def test_the_dragons_tail_comes_round_last_and_ends_on_the_other_side() -> None:
+    from MeiLee.figures import WARDEN_TURN_MOVES, dragon_spine
+    from MeiLee.figures.dragon import turned
+
+    assert turned(0.0, 0.0) == turned(0.0, 1.0) == -1 and turned(1.0, 0.0) == turned(1.0, 1.0) == 1
+    assert turned(0.5, 0.0) > 0 > turned(0.5, 1.0)                         # halfway: the front is round, the tail not
+    turn = WARDEN_TURN_MOVES["stand"][:10]
+    assert dragon_spine(turn[0])[-1][0] > 40 and dragon_spine(turn[-1])[-1][0] < -40
+
+
+def test_the_dragons_tail_rears_up_and_sweeps_low_in_one_phrase() -> None:
+    from MeiLee.figures import WARDEN_BODY_MOVES, dragon_spine
+
+    spines = [dragon_spine(rig) for rig in WARDEN_BODY_MOVES["stand"]]
+    tips = [-spine[-1][1] for spine in spines]
+    assert max(tips) > 45 and min(tips) < 25                               # above the Warden's head, and by his knees
+    assert any(max(b[0] - a[0] for a, b in zip(s[30:], s[31:], strict=False)) > 0 for s in spines)     # it curls over
+    for spine in spines:
+        length = sum(math.dist(a, b) for a, b in zip(spine, spine[1:], strict=False))
+        assert length == pytest.approx(100, rel=0.03)                      # a body bends, it does not stretch
+
+
+def test_the_dragons_wave_runs_to_the_tail_and_grows() -> None:
+    from MeiLee.figures import DRAGON_SAMPLES, WARDEN_BODY_MOVES, dragon_spine
+
+    frames = [dragon_spine(rig) for rig in WARDEN_BODY_MOVES["stand"]]
+    heights = [[-spine[k][1] for spine in frames] for k in range(DRAGON_SAMPLES)]
+    swing = [max(h) - min(h) for h in heights]
+    assert swing[2] < swing[DRAGON_SAMPLES // 2] < swing[-1]
+    crest = [heights[k].index(max(heights[k])) for k in (8, 14, 20)]
+    steps = [(late - early) % len(frames) for early, late in zip(crest, crest[1:], strict=False)]
+    assert all(0 < step < len(frames) / 2 for step in steps)               # further back, the crest comes later

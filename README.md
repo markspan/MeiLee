@@ -2,8 +2,8 @@
 
 ![Mei Lee leaps at her foes: a Crow, a Golem and the Warden](docs/images/cast.png)
 
-*A martial-arts climb through the forty-two halls, caves and terraces of a
-mountain monastery.*
+*Down a grey river in a little punt, then up through the forty-two halls, caves
+and terraces of a mountain monastery.*
 
 ## The story
 
@@ -32,8 +32,13 @@ staves from the high passes, the run of every stair and ladder. One by one
 the gates slammed shut, and the bell fell silent.
 
 From the ferry landing, Mei Lee watched the last light go out on the peak.
-In the morning she wrapped her hands, tied on the golden sash the hermit had
-given her, and set out before sunrise.
+The village below went grey and quiet. The people had one thing left that the
+Crows wanted: their own jade, the pieces that open the old river gate. They
+hid it along the banks, in jars and baskets, in hay and hollow trees, and
+told no one but the ferryman.
+
+In the morning Mei Lee wrapped her hands, tied on the golden sash the hermit
+had given her, took her father's punt and pushed off before sunrise.
 
 Somewhere above her, behind the gates, the Warden is waiting.
 
@@ -43,10 +48,34 @@ Somewhere above her, behind the gates, the Warden is waiting.
 
 ## The journey
 
+### The river
+
+It begins at the ferryman's bothy, in the rain, with the village sad and grey
+behind her. Mei Lee poles her punt down the river, past whispering reeds,
+under the willows and by the heron steps, to where the clouds break over the
+flooded fields and the meadows. The river flows one way only: there is no
+poling back.
+
+No one fights here. Fire searches instead: jump out onto the docks and banks,
+kneel by a jar, a basket or a hollow stump, and look for the jade the
+villagers hid. A glint now and then gives a place away. Fourteen pieces lie
+along the water, and each one she finds is a small triumph. If she falls in,
+she swims.
+
+At the far end she climbs to a high path that leads back above the water, so
+anything she missed can still be fetched. When the last piece is found, a gate
+groans open halfway, and a ladder leads up to the mountain.
+
+![Mei Lee leaves the grey village in her punt](docs/images/bothy.png)
+
+![A piece of hidden jade, held up for all to see](docs/images/jade.png)
+
+![Poling through the flowering meadows](docs/images/meadows.png)
+
 ### The foothills
 
-The road starts at the Mountain Gate, where the first sealed gate bars the
-way up. To the west lie the bamboo grove, the rice terraces and the ferry;
+The road up starts at the Mountain Gate, where the next sealed gate bars the
+way. To the west lie the bamboo grove, the rice terraces and the ferry;
 to the east the waterfall cliff, a rope bridge over a pit of spikes, the old
 quarry and the hermit's hollow. Every room hides jade seals. When a room has
 given up all its seals, it helps open a gate somewhere on the mountain, and
@@ -88,8 +117,13 @@ steps, opens only when the whole upper monastery has given up its seals.
 
 ### The summit
 
-And at the top, under the moon, the Warden. Beat him, and see what becomes
-of the jade she has gathered, and of the village she left behind.
+And at the top, under the moon, the Warden. Up here his court fights to the
+last, but a foe knocked down four times on the summit does not rise again.
+The Warden himself fights the way he dances: in three acts, each quicker and
+wilder than the last, and in each he dances the same figures over again. Learn
+them, stay clear, and when he is out of breath and stars circle his head,
+strike with all you have. Beat him, and see what becomes of the jade she has
+gathered, and of the village she left behind.
 
 ![Ducking under the Dragon Warden's fire on the summit](docs/images/summit.png)
 
@@ -108,11 +142,11 @@ of the jade she has gathered, and of the village she left behind.
   </tr>
   <tr>
     <td align="center" width="33%"><img src="docs/images/portrait_chariot.png" width="240" alt="The terracotta war chariot"></td>
-    <td align="center" colspan="2"><img src="docs/images/portrait_warden.png" width="500" alt="The Dragon Warden"></td>
+    <td align="center" colspan="2"><img src="docs/images/portrait_warden.png" width="600" alt="The Dragon Warden"></td>
   </tr>
   <tr>
     <td valign="top"><b>The war chariot</b> thunders across the summit, a clay horse at full gallop and an archer aboard. It runs down anyone on the floor: jump it or climb away, and strike when it passes. It waits in its own court, but when the Warden weakens it comes to his aid, wherever the fight is.</td>
-    <td valign="top" colspan="2"><b>The Dragon Warden</b> waits on the summit, a festival lion-dragon come to life. He breathes fire, high and low in turn: duck the high flames, jump the low ones, then close in. His scales take a lot of punishment.</td>
+    <td valign="top" colspan="2"><b>The Dragon Warden</b> waits on the summit, a festival lion-dragon come to life. Watch what he does before he does it. <i>Light between his jaws:</i> fire is coming; duck the high flames, jump the low ones, or punch a high one straight back in his face. <i>A deep crouch:</i> he pounces on the spot where you stand; run, and jump the flames that spread where he lands. <i>Head thrown back:</i> fire rains from the sky; keep off the glowing marks. After every figure of his dance he is out of breath, his bar turns gold, and blows count three times. The notches on the bar are the ends of his acts: he gets strength back with time, but never past a notch, and each time he loses an act a paper charm flutters down. In between he claws, crouches under a blow (but not twice in a row) and kicks with his hind legs when you are behind him. It takes him a while to bring that long body round, and until then he can do nothing.</td>
   </tr>
 </table>
 
@@ -133,6 +167,18 @@ know the monastery as well as she does: if the straight way to her is
 barred they find another, up the far ladder, over the gap, down off the
 ledge and round, kicking a barrel out of the way if they must.
 
+## Mind your step
+
+* **Drums** set in the floor throw her high into the air. Hold down to land
+  softly.
+* **Crumbling ledges** shake when anyone steps on them and drop away a moment
+  later. They come back, but do not wait on one.
+* **Ice** is slippery: she cannot stop at once.
+* **Icicles** tremble when she comes under them, then fall. Run on, or lead a
+  foe beneath.
+
+![A drum throws Mei Lee up through the Bell Tower](docs/images/drum.png)
+
 ## Things to find
 
 ![A flying kick sends two barrels rolling through the Rice Storehouse](docs/images/storehouse.png)
@@ -151,11 +197,11 @@ The monks left plenty behind when they fled.
 * **Peaches** of long life give her an extra life. The hermit hides them in
   odd corners.
 * **Books** lie open on lecterns in the halls. Each holds a page of the
-  monastery's chronicle, ten pages in all, in the order she finds them: the
+  monastery's chronicle, eleven pages in all, in the order she finds them: the
   mountain's history and a few useful secrets. The game waits while she
   reads, and fire takes her back to the climb.
 
-![The first page of the chronicle](docs/images/page.png)
+![The Ferryman's Page, the first in the chronicle](docs/images/page.png)
 
 ## How to play
 
@@ -163,17 +209,23 @@ The monks left plenty behind when they fled.
   ducks.
 * Fire while standing is a punch. Fire while moving or in the air is a
   flying kick: twice as strong, and it carries her forward. Both smash
-  crates and send barrels rolling.
+  crates and send barrels rolling. On the river fire searches the place where
+  she kneels.
+* In the punt, hold left to pole. Up jumps out of it, down onto the docks and
+  banks; walk or swim to it to climb aboard again.
 * Mei Lee has ten lives, and each life can take thirty blows. The bar under her
   lives loses a notch with every blow that lands on her and every long fall.
-  The thirtieth blow costs the life, and she wakes back where her climb began:
-  the seals she holds and the gates she has opened stay as they are. After
-  the tenth death the game is over. An extra life comes every 5000 points.
+  The Dragon Warden's hits count for three. The thirtieth blow costs the
+  life, and she wakes back where the road last let her rest: in the bothy, at the
+  Mountain Gate once she has been there, or at the foot of the summit once she
+  has climbed that far. The seals she holds, the gates she has opened and the
+  acts the Warden has lost stay as they are. After the tenth death the game is
+  over. An extra life comes every 5000 points.
 
 | Key | Action |
 |---|---|
 | Arrows / WASD | run, jump (up), duck (down), climb |
-| Ctrl / Space | punch; **flying kick** when moving or in the air |
+| Ctrl / Space | punch; **flying kick** when moving or in the air; search, on the river |
 | M / Tab | hold to see the map |
 | P | pause |
 | N | music on and off |
@@ -185,7 +237,7 @@ The monks left plenty behind when they fled.
 
 Hold M or Tab, or pause, to see the map: the rooms found so far in their
 own colours, their unexplored neighbours as question marks, dots for the
-seals still to find, and in red the ways a gate still bars. It also counts
+jade still to find, and in red the ways a gate still bars. It also counts
 the pages of the chronicle she has read.
 
 ## Playing
@@ -247,20 +299,38 @@ Keep the program in a folder of your own, such as *Documents*, where it may
 write the file. With the source, `python -m MeiLee --edit` changes the
 game's own map. `--rooms FILE` plays or edits any other map file.
 
-Rooms look just as they do in the game. Pick a tile or a figure from the
-palette and paint with the mouse; F9 plays the room from where the mouse
-points, and Ctrl+S saves.
+Rooms look just as they do in the game. Three tabs on the right hold
+everything:
+
+* **Blocks**: every block there is, by group, each with a picture and a line
+  about what it does. Choose one and paint. Figures, books, lanterns and the
+  like are put down one at a time: they find the floor, the ceiling or the
+  water by themselves, and follow the mouse until you let go. There is only
+  one Mei Lee, one Warden and one punt to a river room: putting down another
+  moves the first.
+* **Room**: its name, the gates it helps to open and its ways out (or a new
+  room on that side). *Change the look* shows your room in every light and
+  with every backdrop, brick and grass there is: click the picture you like.
+* **World**: the whole map, and a list of whatever is wrong with it. Click a
+  room or a problem to go there.
+
+![Choosing the look of a room from pictures](docs/images/editor_look.png)
 
 | Input | Action |
 |---|---|
 | left drag / right drag | paint / erase |
-| middle click | pick up the tile under the mouse |
 | Shift + drag | fill a rectangle |
-| Ctrl + arrow | go to the next room |
-| Ctrl + Shift + arrow | make a new room next to this one |
-| F2 / T / U | name, theme, and which gates the room's seals open |
-| F5 | check that the game can still be finished |
-| F1 | all the keys |
+| Ctrl + click | fill a whole area |
+| middle click, or Alt + click | pick the block under the mouse |
+| Tab | the hand: drag things to another place |
+| a map character | choose that block (the palette shows its key) |
+| Ctrl + arrow | go to the next room that way |
+| Ctrl + Shift + arrow | make a new room that way, or link the one there |
+| F2 / F8 | name the room / choose its look |
+| F5 / F9 | can the game be finished? / play from where the mouse points |
+| Ctrl + Z / Ctrl + Y | undo / redo |
+| Ctrl + S | save |
+| F1 | all of this, in the editor |
 
 Developers will find how the game is put together in
 [DEVELOPING.md](DEVELOPING.md).

@@ -66,6 +66,9 @@ class BackdropConfig:
     smoke_rise: float = param(5.0, "How fast volcano smoke rises.", "px/s")
     smoke_life: float = param(10.0, "How long a puff of smoke lasts.", "s")
     snow_speed: float = param(14.0, "Falling speed of snowflakes.", "px/s")
+    rain_speed: float = param(150.0, "Falling speed of the drizzle on the misty river.", "px/s")
+    raindrops: int = param(150, "Drops of drizzle in the air at once.", "drops")
+    fog_speed: float = param(3.0, "Drifting speed of the banks of mist on the river.", "px/s")
     shooting_star_every: float = param(12.0, "Time between shooting stars on clear nights; 0 for none.", "s")
     motes: int = param(36, "Glowing specks drifting in each cave or temple hall.", "motes")
     steam_rise: float = param(9.0, "How fast steam and incense smoke rise in caves and halls.", "px/s")
@@ -152,14 +155,53 @@ class EnemyConfig:
     golem_heave: float = param(0.6, "Time a Golem holds a barrel overhead before it rolls it.", "s")
     golem_barrel_speed: float = param(95.0, "Rolling speed of a Golem's barrel.", "px/s")
     down_time: float = param(3.0, "Time a knocked-down Crow or Golem stays down.", "s")
+    boss_falls: int = param(4, "In the Warden's rooms (the summit) a foe knocked down this many times stays "
+                               "down for good; 0 for never.", "falls")
     stagger_time: float = param(0.25, "Time an enemy reels after a hit that does not floor it.", "s")
-    warden_hp: int = param(20, "Damage that defeats the Dragon Warden.", "hits")
-    warden_speed: float = param(38.0, "Dragon Warden walking speed.", "px/s")
+    warden_hp: int = param(66, "Damage that defeats the Dragon Warden, shared out evenly over his acts.", "hits")
+    warden_acts: tuple[str, ...] = param(
+        ("hlh llh", "p hlhl p lhhl", "r pp hlhlh pp"),
+        "The acts of the Dragon Warden's fight: the figures he dances in each, in turn. A figure is a word of "
+        "h (fireball high), l (fireball low), p (pounce) and r (rain of fire); after it he is out of breath.")
+    warden_mend: float = param(0.4, "Strength the Dragon Warden gets back with time (not while reeling or out of "
+                                    "breath), up to what he had when the act began.", "hits/s")
+    warden_rest: float = param(1.5, "Time the Dragon Warden stalks Mei Lee between two figures of his dance.", "s")
+    warden_haste: float = param(0.88, "Every act of the Dragon Warden's goes this much quicker than the one before: "
+                                      "his wind-ups and rests last this part as long.", "0-1")
+    warden_open: float = param(1.7, "Time the Dragon Warden is out of breath after a figure, or dazed by his own "
+                                    "fire: the time to strike.", "s")
+    warden_open_damage: int = param(3, "Mei Lee's blows count this many times while the Dragon Warden is out of "
+                                       "breath.", "times")
+    warden_roar: float = param(1.3, "Time the Dragon Warden roars when an act is lost; blows glance off.", "s")
+    warden_charms: bool = param(True, "A paper charm flutters down when the Dragon Warden has lost an act.")
+    warden_turn: float = param(0.6, "Time the Dragon Warden takes to turn his long body round; he can do nothing "
+                                    "else meanwhile.", "s")
+    warden_might: int = param(3, "Blows that one hit by the Dragon Warden (claws, hind legs or fire) counts as.",
+                              "blows")
+    warden_speed: float = param(62.0, "Dragon Warden walking speed.", "px/s")
     warden_keep_away: int = param(48, "Distance the Dragon Warden likes to keep while breathing fire.", "px")
-    warden_throw_every: float = param(1.6, "Time between the Dragon Warden's fireballs.", "s")
-    warden_windup: float = param(0.4, "Dragon Warden's wind-up before a claw blow lands.", "s")
+    warden_breath: float = param(0.55, "Time the Dragon Warden draws breath before he breathes fire.", "s")
+    warden_beat: float = param(0.3, "Time between two fireballs of one figure, beyond the time a throw takes.", "s")
+    warden_singe: int = param(3, "Damage a fireball does to a foe when Mei Lee punches it back.", "hits")
+    warden_return: float = param(1.6, "A fireball punched back flies this many times as fast.", "times")
+    warden_crouch: float = param(0.5, "Time the Dragon Warden crouches before he pounces.", "s")
+    warden_pounce_jump: float = param(290.0, "Upward speed of the Dragon Warden's pounce.", "px/s")
+    warden_pounce_speed: float = param(170.0, "Fastest sideways speed of the Dragon Warden's pounce.", "px/s")
+    wave_speed: float = param(105.0, "Speed of the flames that run along the floor from where the Dragon Warden "
+                                     "lands: jump them.", "px/s")
+    warden_rain: int = param(5, "Fireballs in a rain of fire; the first falls where Mei Lee stands.", "fireballs")
+    rain_speed: float = param(115.0, "Speed at which a rain of fire falls.", "px/s")
+    warden_windup: float = param(0.35, "Dragon Warden's wind-up before a claw blow lands.", "s")
     warden_reach: int = param(22, "Reach of the Dragon Warden's claws beyond its body.", "px")
-    warden_cooldown: float = param(1.2, "Time between the Dragon Warden's blows.", "s")
+    warden_hind_reach: int = param(52, "How far behind him the Dragon Warden's hind legs kick when Mei Lee is there; "
+                                       "0 for no kicking.", "px")
+    warden_hind_windup: float = param(0.35, "Time the hind legs gather before they kick: get away or jump.", "s")
+    warden_cooldown: float = param(0.75, "Time between the Dragon Warden's blows.", "s")
+    warden_duck: float = param(0.5, "Time the Dragon Warden stays crouched when he sees a blow coming: Mei Lee's "
+                                    "punches and kicks glance off meanwhile (barrels do not).", "s")
+    warden_duck_every: float = param(2.0, "Least time from one crouch of the Dragon Warden to the next, so the "
+                                          "blow after a denied one can land; 0 for no crouching.", "s")
+    warden_duck_wary: int = param(18, "The Dragon Warden crouches when a flying kick is this close to landing.", "px")
     archer_hp: int = param(3, "Damage that knocks a terracotta archer down.", "hits")
     archer_speed: float = param(28.0, "Terracotta archer walking speed.", "px/s")
     archer_entry: float = param(1.5, "Time after entering a room before an archer marches in.", "s")
@@ -173,7 +215,7 @@ class EnemyConfig:
     chariot_entry: float = param(3.0, "Time after reaching the summit before the chariot charges in.", "s")
     chariot_call: float = param(0.25, "The chariot comes to the Warden's aid, from whichever room it is in, when the "
                                       "Warden has less than this part of its strength left; 0 for never.", "0-1")
-    chariot_shoot_every: float = param(2.0, "Time between the chariot archer's bolts.", "s")
+    chariot_shoot_every: float = param(3.2, "Time between the chariot archer's bolts.", "s")
     bolt_speed: float = param(170.0, "Speed of a crossbow bolt (it flies at chest height: duck).", "px/s")
     hop_jump: float = param(200.0, "Upward speed of a foe's hop over a crate, barrel, step or gap "
                                    "(Crows, archers, the Warden; Golems leap).", "px/s")
@@ -214,6 +256,20 @@ class HazardConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class BlockConfig:
+    """Drums, crumbling ledges, ice and icicles."""
+
+    drum_jump: float = param(325.0, "Upward speed at which a drum throws Mei Lee up.", "px/s")
+    crumble_hold: float = param(0.6, "A crumbling ledge drops away this long after a figure steps on it.", "s")
+    crumble_back: float = param(3.5, "A fallen ledge is back after this long.", "s")
+    ice_grip: float = param(110.0, "How fast Mei Lee gathers and loses speed on ice.", "px/s^2")
+    icicle_reach: float = param(14.0, "An icicle lets go when Mei Lee comes this close to being under it.", "px")
+    icicle_delay: float = param(0.35, "How long an icicle trembles before it falls.", "s")
+    icicle_back: float = param(6.0, "A new icicle has grown after this long.", "s")
+    icicle_damage: int = param(3, "Damage a falling icicle does to a foe.", "hits")
+
+
+@dataclass(frozen=True, slots=True)
 class ItemConfig:
     """Crates, barrels, books and the treasures they hold."""
 
@@ -229,10 +285,25 @@ class ItemConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class RiverConfig:
+    """The journey down the river: the punt, and the jade the villagers hid along the banks."""
+
+    punt_speed: float = param(62.0, "Speed of the punt while Mei Lee poles it (downstream, to the left).", "px/s")
+    punt_glide: float = param(70.0, "How fast the punt gathers speed and loses it again.", "px/s^2")
+    swim_speed: float = param(80.0, "Speed at which Mei Lee swims back to the punt after falling in.", "px/s")
+    search_time: float = param(0.55, "How long Mei Lee kneels to search a spot for jade.", "s")
+    search_reach: float = param(9.0, "How far from her a hiding place may be to be searched.", "px")
+    trophy_time: float = param(1.9, "How long Mei Lee holds up a piece of jade she has found.", "s")
+    stroke_time: float = param(1.3, "One stroke of the pole.", "s")
+    glint_every: float = param(4.0, "A hiding place with jade in it glints this often; 0 for never.", "s")
+
+
+@dataclass(frozen=True, slots=True)
 class ScoreConfig:
     """Points."""
 
     seal: int = param(100, "Points per jade seal.", "points")
+    gem: int = param(150, "Points per piece of jade found in its hiding place.", "points")
     hit: int = param(25, "Points per blow that lands without knocking down.", "points")
     crow_down: int = param(250, "Points for knocking a Crow down.", "points")
     golem_down: int = param(500, "Points for knocking a Golem down.", "points")
@@ -280,7 +351,7 @@ class ControlsConfig:
     right: tuple[str, ...] = param(("right", "d"), "Run right.")
     up: tuple[str, ...] = param(("up", "w"), "Jump / climb up.")
     down: tuple[str, ...] = param(("down", "s"), "Duck / climb down.")
-    fire: tuple[str, ...] = param(("left ctrl", "space"), "Punch (standing) or flying kick (moving).")
+    fire: tuple[str, ...] = param(("left ctrl", "space"), "Punch or flying kick; on the river: search.")
     pause: tuple[str, ...] = param(("p",), "Pause (shows the map).")
     map: tuple[str, ...] = param(("m", "tab"), "Hold to see the map of the monastery.")
     quit: tuple[str, ...] = param(("escape",), "Back to the title / quit.")
@@ -299,7 +370,9 @@ class Config:
     combat: CombatConfig = section(CombatConfig)
     enemies: EnemyConfig = section(EnemyConfig)
     hazards: HazardConfig = section(HazardConfig)
+    blocks: BlockConfig = section(BlockConfig)
     items: ItemConfig = section(ItemConfig)
+    river: RiverConfig = section(RiverConfig)
     score: ScoreConfig = section(ScoreConfig)
     ending: EndingConfig = section(EndingConfig)
     audio: AudioConfig = section(AudioConfig)

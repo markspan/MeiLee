@@ -16,7 +16,7 @@ TWO_FLOORS = ["...P", "####################H###################"] + \
 
 def planner_for(rows: list[str], kind: Kind, *overrides: str) -> Planner:
     """A planner with no limit on its work (the game gives it ``enemies.route_work`` a tick)."""
-    planner = game(room("a", rows), overrides=overrides).planner(kind)
+    planner = game(room("a", rows), overrides=overrides).footwork.planner(kind)
     planner.work = 1 << 30
     return planner
 
@@ -44,14 +44,14 @@ def test_no_way_through_a_wall() -> None:
 
 def test_a_planned_hop_lands_where_the_real_hop_does() -> None:
     g = game(room("a", ["..........P", "........=====", "", "", "", FLOOR]))
-    planner = g.planner(Kind.CROW)
+    planner = g.footwork.planner(Kind.CROW)
     planner.work = 1 << 30
     e = g.cfg.enemies
     for col in range(14, 22):
         x = planner.x((col, 21))
         assert x is not None
         planned = planner.hop((col, 21), -e.hop_speed, e.hop_jump)
-        real = g._hop_landing(Body(x, 21.0 * TILE, 5.0, 30.0, grounded=True), -1)
+        real = g.footwork.hop_landing(Body(x, 21.0 * TILE, 5.0, 30.0, grounded=True), -1)
         if planned is None:
             continue
         assert real is not None and planned.end == (real.column, round(real.y / TILE))

@@ -56,8 +56,8 @@ def test_a_golem_statue_cannot_be_hurt_and_wakes_when_mei_lee_passes() -> None:
     assert golem.mode is Mode.STATUE
     p = g.state.player.body
     p.x = golem.body.x - 12
-    g._player_strikes((p.x, p.y - 30, golem.body.x + 20, p.y), 5)
-    assert golem.hp == g._max_hp(Kind.GOLEM)                       # stone takes no damage
+    g.hero.strikes((p.x, p.y - 30, golem.body.x + 20, p.y), 5)
+    assert golem.hp == g.foes.traits[Kind.GOLEM].hp                       # stone takes no damage
     p.x = golem.body.x - 120
     run(g, Controls(), 0.5)
     assert golem.mode is Mode.STATUE                                # asleep while she is far off
@@ -226,7 +226,7 @@ def test_a_crow_waits_for_a_flame_to_go_out() -> None:
     def burning(*_: object) -> bool:                             # the flame burns for the first three seconds
         return g.state.room_time < 3.0
 
-    g.vent_burning = g._vent_hot = burning
+    g.hazards.vent_burning = g.hazards.vent_hot = burning
     vent_right = 16 * TILE
     events = []
     for _ in range(round(2.9 / STEP)):

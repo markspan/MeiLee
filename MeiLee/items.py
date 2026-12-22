@@ -36,6 +36,8 @@ BURST_LIFE = 1.2                       # how long a burst of splinters, staves o
 
 
 class Loot(Enum):
+    """What a smashed crate or barrel leaves behind."""
+
     COINS = "coins"
     PEACH = "peach"
     CHARM = "charm"
@@ -53,6 +55,8 @@ class Treasure:
 
 @dataclass(slots=True)
 class RollingBarrel:
+    """A barrel on its way across the room."""
+
     body: Body
     timer: float                       # bursts when this runs out (s)
     spin: float = 0.0                  # how far it has turned (radians), for drawing
@@ -64,7 +68,10 @@ class RollingBarrel:
 class Burst:
     """A short flourish for the eye only: splinters, staves, sparkles or points rising."""
 
-    kind: str                          # "splinters", "staves", "sparkle", "charm" or "points"
+    kind: str                          # "splinters", "staves", "sparkle", "charm", "glance", "points",
+    #                                    "impact" (a blow that tells), "embers" (fire going out),
+    #                                    "leaves" (searching), "splash",
+    #                                    "boom" (a drum) or "shards" (an icicle)
     x: float
     y: float
     born: float                        # game time
