@@ -229,7 +229,7 @@ The monks left plenty behind when they fled.
 | M / Tab | hold to see the map |
 | P | pause |
 | N | music on and off |
-| Esc | back to the title |
+| Esc | back to the title, and from there out of the game; it asks first (Y: yes, N: no) |
 
 ## Finding the way
 

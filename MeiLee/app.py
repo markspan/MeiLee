@@ -13,6 +13,7 @@ from .config import Config
 from .icon import dress_window
 from .level import Marker, Room, realm
 from .music import track_for
+from .raster import opaque
 from .render import SCREEN_H, SCREEN_W, Renderer
 from .world import Controls, Game, Phase
 
@@ -67,7 +68,7 @@ class App:
         self.window = pygame.display.set_mode((round(self.picture[0] * self.scale),
                                                round(self.picture[1] * self.scale)))
         pygame.display.set_caption(sc.window_title)
-        self.canvas = pygame.Surface(self.picture)
+        self.canvas = opaque(self.picture)
         self.frame = self.canvas.subsurface((sc.border * d, sc.border * d, SCREEN_W * d, SCREEN_H * d))
         self.keys = KeyMap.from_config(cfg)
         self.renderer = Renderer(d, sc.playfield_top, cfg.backdrop, cfg.ending)
@@ -76,6 +77,7 @@ class App:
         self.screenshots = screenshots
         self.clock = pygame.time.Clock()
         self.high_score = 0
+        self.asking = False                      # whether to leave, after the quit key
 
     def run(self) -> None:
         while self._title():
@@ -94,6 +96,15 @@ class App:
                 self._screenshot()
         return events
 
+    def _leaves(self, key: int) -> bool:
+        """A key about leaving: the quit key asks first; then Y leaves, and N or the quit key again stays."""
+        leaves = self.asking and key == pygame.K_y
+        if not self.asking:
+            self.asking = key in self.keys.quit
+        elif leaves or key == pygame.K_n or key in self.keys.quit:
+            self.asking = False
+        return leaves
+
     def _title(self) -> bool:
         """Show the title until fire (True) or quit (False)."""
         self.audio.play("title")
@@ -101,11 +112,14 @@ class App:
         while True:
             for event in self._events():
                 if event.type == pygame.KEYDOWN:
-                    if event.key in self.keys.quit:
-                        return False
-                    if event.key in self.keys.fire or event.key == pygame.K_RETURN:
+                    if self.asking or event.key in self.keys.quit:
+                        if self._leaves(event.key):
+                            return False
+                    elif event.key in self.keys.fire or event.key == pygame.K_RETURN:
                         return True
             self.renderer.draw_title(self.frame, time, self.high_score)
+            if self.asking:
+                self.renderer.draw_question(self.frame, "LEAVE THE GAME?")
             self.renderer.warm(0.014)            # spread sprite rendering over the title's frames
             self._present()
             time += 1 / self.cfg.timing.logic_hz
@@ -119,17 +133,18 @@ class App:
         while True:
             for event in self._events():
                 if event.type == pygame.KEYDOWN:
-                    if event.key in self.keys.quit:
-                        self.audio.music(None)
-                        return None
-                    if event.key in self.keys.pause:
+                    if self.asking or event.key in self.keys.quit:
+                        if self._leaves(event.key):
+                            self.audio.music(None)
+                            return None
+                    elif event.key in self.keys.pause:
                         paused = not paused
-                    if event.key in self.keys.music:
+                    elif event.key in self.keys.music:
                         self.audio.toggle_music()
             backlog += min(self.clock.tick(self.cfg.timing.logic_hz) / 1000, self.cfg.timing.max_frame_time)
             while backlog >= step:
                 backlog -= step
-                if not paused:
+                if not (paused or self.asking):
                     game.update(self.keys.controls(pygame.key.get_pressed()), step)
                     for name in game.state.events:
                         self.audio.play(name)
@@ -137,6 +152,8 @@ class App:
             self.renderer.warm(0.003)            # any sprites the title did not get to
             show_map = any(pygame.key.get_pressed()[k] for k in self.keys.map)
             self.renderer.draw_game(self.frame, game, paused, show_map)
+            if self.asking:
+                self.renderer.draw_question(self.frame, "BACK TO THE TITLE?", "THIS GAME WILL BE LOST")
             self._present(tick=False)
             s = game.state
             room = self.rooms[s.room]

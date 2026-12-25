@@ -10,7 +10,7 @@ import pygame
 from ..ambience import Scene, backdrop_scene, scaled
 from ..config import BackdropConfig
 from ..palette import Colour
-from ..raster import soft_light
+from ..raster import opaque, soft_light
 from ..scenery import SOFT_SHRINK
 
 WIDTH, HEIGHT = 320, 200                 # units
@@ -29,7 +29,7 @@ class Stage:
     def __init__(self, detail: int, life: BackdropConfig) -> None:
         self.d, self.life = detail, life
         self.size = (WIDTH * detail, HEIGHT * detail)
-        self.layer = pygame.Surface(self.size)
+        self.layer = opaque(self.size)
         self._lights: dict[tuple[int, int, Colour], pygame.Surface] = {}
 
     def u(self, v: float) -> int:

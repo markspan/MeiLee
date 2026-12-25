@@ -19,7 +19,7 @@ import pygame
 
 from .level import COLUMNS, FIELD_H, ROWS, TILE, Room, Tile
 from .palette import PALETTES, Colour, mix, shade
-from .raster import soft_light
+from .raster import opaque, soft_light
 from .river import PUNT_HALF, surface_row
 
 FINE = 3                               # painted this much larger, then smoothed down
@@ -237,7 +237,7 @@ def draw_glory(surface: pygame.Surface, x: float, y: float, age: float, length: 
     cx, cy = x * d, (y - 9 * _spring(age)) * d
     power = min(1.0, age / 0.2) * min(1.0, max(0.0, (length - age) / 0.25))
     size = round(58 * d)                                                  # half size: it is only light
-    rays = pygame.Surface((size, size))
+    rays = opaque((size, size))
     for n in range(12):                                                   # gold and jade rays, turning
         a, wide = math.tau * n / 12 + age * 0.9, 0.12 if n % 2 else 0.075
         reach = size / 2 * (0.95 if n % 2 else 0.72) * power

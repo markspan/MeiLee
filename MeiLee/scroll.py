@@ -25,6 +25,7 @@ import numpy as np
 import pygame
 
 from .palette import shade
+from .raster import opaque
 from .scenery import noise, surface_from
 from .script import Script, wrap_to_width
 
@@ -161,7 +162,7 @@ class Scroll:
         """Silk mounting with the paper in it (rod and roller are drawn separately)."""
         d = self.d
         w, h = SILK_W * d, (TOP_BAND + PAPER_H + BOTTOM_BAND) * d
-        body = pygame.Surface((w, h))
+        body = opaque((w, h))
         for y in range(h):
             body.fill(shade(SILK, 0.92 + 0.12 * math.sin(math.pi * y / h)), (0, y, w, 1))
         motif = shade(SILK, 1.45)

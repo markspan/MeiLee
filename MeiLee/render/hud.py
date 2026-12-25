@@ -135,6 +135,19 @@ class HudPainter(Painter):
         hint = f"PAGE {min(index + 1, len(pages))} OF {len(pages)}    FIRE: READ ON"
         self.text.centred(field, hint, y + card.get_height() + self.u(5), HUD_LINE, self.px(0.5))
 
+    def question(self, frame: pygame.Surface, question: str, warning: str) -> None:
+        """A yes or no question on a plate over the dimmed picture, with what a yes would cost."""
+        veil = pygame.Surface(frame.get_size(), pygame.SRCALPHA)
+        veil.fill((8, 8, 16, 150))
+        frame.blit(veil, (0, 0))
+        plate = pygame.Rect(0, 0, self.u(196), self.u(62))
+        plate.center = frame.get_rect().center
+        pygame.draw.rect(frame, HUD_BG, plate, border_radius=self.u(3))
+        pygame.draw.rect(frame, HUD_LINE, plate, max(1, self.u(0.75)), border_radius=self.u(3))
+        self.text.centred(frame, question, plate.y + self.u(10), HUD_LINE, self.px(1.5))
+        self.text.centred(frame, warning, plate.y + self.u(27), TEXT, self.px(0.75))
+        self.text.centred(frame, "Y: YES      N: NO", plate.bottom - self.u(18), JADE, self.px(1))
+
     def fallen(self, frame: pygame.Surface, game: Game) -> None:
         """What a last blow has cost."""
         lives = game.state.lives

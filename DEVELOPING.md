@@ -117,6 +117,12 @@ game draws at 1280 x 800 and fits its window to the screen.
   starts a heading, `!` a line in red ink, `;` a comment; paragraphs are
   wrapped to fit.
 
+Pictures without transparency are made with `raster.opaque`, never with a plain
+`pygame.Surface(size)`. A plain one takes the window's format, which on a Mac
+has an alpha channel; blending a layer onto it leaves that channel at nought,
+and every figure drawn on top then shows as a filled box. Windows and Linux do
+not show this, so `tests/test_opaque.py` imitates a Mac's window.
+
 Check changes to figures and scenery by rendering them and looking at the
 picture, not only by running the tests.
 

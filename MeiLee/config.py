@@ -354,7 +354,7 @@ class ControlsConfig:
     fire: tuple[str, ...] = param(("left ctrl", "space"), "Punch or flying kick; on the river: search.")
     pause: tuple[str, ...] = param(("p",), "Pause (shows the map).")
     map: tuple[str, ...] = param(("m", "tab"), "Hold to see the map of the monastery.")
-    quit: tuple[str, ...] = param(("escape",), "Back to the title / quit.")
+    quit: tuple[str, ...] = param(("escape",), "Back to the title / quit, after a question.")
     music: tuple[str, ...] = param(("n",), "Music on and off.")
 
 

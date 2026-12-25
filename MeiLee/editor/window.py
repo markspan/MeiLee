@@ -34,6 +34,7 @@ from ..config import Config
 from ..icon import dress_window
 from ..level import COLUMNS, GATE_GROUPS, ROWS, TILE, rooms_file
 from ..palette import HUD_BG, HUD_LINE
+from ..raster import opaque
 from ..render import Renderer
 from ..world import Game, Phase
 from .bars import Bars
@@ -85,8 +86,9 @@ class Editor:
         self.tile = TILE * self.d
         self.room_size = (COLUMNS * self.tile, ROWS * self.tile)
         dress_window()
-        self.screen = pygame.display.set_mode((self.room_size[0] + PANEL_W,
+        self.window = pygame.display.set_mode((self.room_size[0] + PANEL_W,
                                                max(PANEL_H, TOP_BAR + self.room_size[1] + BOTTOM_BAR)))
+        self.screen = opaque(self.window.get_size())         # drawn on, then shown in the window whole
         pygame.display.set_caption("The Adventures of Mei Lee: level editor")
         self.renderer = Renderer(self.d)
         self.ui = Widgets(self.screen, self.renderer.text)
@@ -338,7 +340,7 @@ class Editor:
         game.state.player.fire_held = True
         keys = KeyMap.from_config(self.cfg)
         self.renderer.forget_rooms()
-        frame = pygame.Surface(self.renderer.size)
+        frame = opaque(self.renderer.size)
         clock, step, backlog = pygame.time.Clock(), 1 / self.cfg.timing.logic_hz, 0.0
         while not any(event.type == pygame.QUIT or (event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE)
                       for event in pygame.event.get()):
@@ -352,7 +354,7 @@ class Editor:
             self.screen.fill(HUD_BG)
             self.screen.blit(frame, (0, TOP_BAR))
             self.ui.label("Playing this map  -  Esc: back to the editor", 12, 14, HUD_LINE)
-            pygame.display.flip()
+            self._present()
         self.renderer.forget_rooms()
         self.doc.say("Back from playing", Tone.QUIET)
 
@@ -362,12 +364,16 @@ class Editor:
             for event in pygame.event.get():
                 self.handle(event)
             self.draw()
-            pygame.display.flip()
+            self._present()
             self.stills.work()
             self.time += clock.tick(60) / 1000
         pygame.quit()
 
     # -------------------------------------------------------------------- draw
+    def _present(self) -> None:
+        self.window.blit(self.screen, (0, 0))
+        pygame.display.flip()
+
     def draw(self) -> None:
         self.ui.begin()
         self.screen.fill(HUD_BG)

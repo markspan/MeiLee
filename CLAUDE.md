@@ -69,6 +69,9 @@ existing games (names, characters, art, music, levels, look).
   supersampled, 4 tones per material, contact shadows between layers two or
   more apart, coloured outline). Check sprite and scenery changes by rendering
   them and looking at the picture, not just by running tests.
+* Opaque pictures come from `raster.opaque(size)`, never `pygame.Surface(size)`: a plain
+  surface has an alpha channel on a Mac and figures then show as filled boxes
+  (`tests/test_opaque.py` imitates a Mac and scans the code).
 * Backdrops are layered (`scenery.Layers`: sky, then land; `ambience.Scene`
   adds the tiles). Moving parts are pure functions of time and the room's
   seed, drawn between the layers and never in front of the tiles (a test
@@ -130,6 +133,8 @@ existing games (names, characters, art, music, levels, look).
   makes new planners). Foes wait out a vent that is set off (`Hazards.vent_hot`), hop, leap
   or back away from a blade coming at them (`Footwork.dodge_blade`). New moves for a
   kind go in `routes.Moves` and `_take_step`, never in the planner alone.
+* The quit key asks before it leaves (`App._leaves`, `HudPainter.question`): Y leaves, N or the
+  quit key again stays, and the game stands still meanwhile. The ending is left at once.
 * Fire is edge-triggered: standing = punch, moving or airborne = flying
   kick. Jump needs a fresh press of up; holding up climbs.
 * Thirty blows (`game.blows_per_life`) cost a life and send Mei Lee back to the

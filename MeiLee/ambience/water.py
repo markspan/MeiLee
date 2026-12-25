@@ -9,6 +9,7 @@ import numpy as np
 import pygame
 
 from ..palette import Colour
+from ..raster import opaque
 from .part import TAU, scaled
 
 
@@ -43,7 +44,7 @@ class Ripples:
                        for rect in rects for _ in range(max(1, round(rect.w * rect.h * density / (d * d))))]
         self.sprites = []
         for k in range(self.LEVELS):
-            dash = pygame.Surface((max(2, 6 * d), max(1, d // 2 + 1)))
+            dash = opaque((max(2, 6 * d), max(1, d // 2 + 1)))
             dash.fill(scaled(colour, (k + 1) / self.LEVELS))
             self.sprites.append(dash)
         self.d = d

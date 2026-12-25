@@ -14,6 +14,7 @@ from ..items import Loot
 from ..level import BRICKS, COLUMNS, FIELD_H, FIELD_W, GATE_GROUPS, GRASSES, ROWS, TILE, Room, make_room
 from ..palette import PALETTES, Colour, mix, shade
 from ..props import PropArt
+from ..raster import opaque
 from ..river import hide_look, surface_row
 from ..scenery import BladeArt, TileArt, backdrop, draw_seal, paint_tiles, render_static, room_seed
 from ..text import Text
@@ -119,7 +120,7 @@ class Swatches:
 
     def _paint(self, char: str, theme: str) -> pygame.Surface:
         size, p = self.size, PALETTES[theme]
-        swatch = pygame.Surface((size, size))
+        swatch = opaque((size, size))
         swatch.fill(shade(mix(p.top, p.bottom, 0.5), 0.8))
         if char in GATE_GROUPS:                                           # its letter is what matters
             gate = self.pictures.tiles(theme).gate()

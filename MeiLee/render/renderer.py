@@ -88,5 +88,9 @@ class Renderer:
     def draw_title(self, frame: pygame.Surface, time: float, high_score: int) -> None:
         self.scenes.title(frame, time, high_score)
 
+    def draw_question(self, frame: pygame.Surface, question: str, warning: str = "") -> None:
+        """A question to answer with yes or no, over whatever is in the frame."""
+        self.hud.question(frame, question, warning)
+
     def draw_victory(self, frame: pygame.Surface, game: Game, time: float) -> None:
         self.scenes.victory(frame, game, time)

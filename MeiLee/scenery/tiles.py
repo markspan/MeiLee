@@ -11,6 +11,7 @@ import pygame
 from ..blockart import BlockArt
 from ..level import CLIMB_LOOKS, COLUMNS, ROWS, SOLID, TILE, Room, Tile
 from ..palette import PALETTES, Colour, Palette, shade
+from ..raster import opaque
 from ..waterside import paint_stilts
 from .backdrops import backdrop, room_seed
 
@@ -51,7 +52,7 @@ class TileArt:
         """Field stones of all sizes set in deep mortar."""
         t, d, p = self.t, self.d, self.p
         rng = random.Random(variant * 104729 + 3)
-        s = pygame.Surface((t, t))
+        s = opaque((t, t))
         s.fill(shade(p.mortar, 0.85))
         for _ in range(7):
             w, h = rng.randint(3, 5) * d, rng.randint(2, 4) * d
@@ -66,7 +67,7 @@ class TileArt:
         """Large dressed blocks: one per tile, with a chiselled margin."""
         t, d, p = self.t, self.d, self.p
         rng = random.Random(variant * 7907 + 11)
-        s = pygame.Surface((t, t))
+        s = opaque((t, t))
         s.fill(p.mortar)
         gap = max(1, d // 2)
         r = pygame.Rect(gap, gap, t - gap, t - gap)
@@ -80,7 +81,7 @@ class TileArt:
         """Small bricks laid in a zigzag."""
         t, d, p = self.t, self.d, self.p
         rng = random.Random(variant * 6007 + 5)
-        s = pygame.Surface((t, t))
+        s = opaque((t, t))
         s.fill(p.mortar)
         long, short, gap = t // 2, t // 4, max(1, d // 2)
         for k in range(-2, 4):
@@ -94,7 +95,7 @@ class TileArt:
     def _stone(self, variant: int) -> pygame.Surface:
         t, d, p = self.t, self.d, self.p
         rng = random.Random(variant * 7919 + len(self.theme))
-        s = pygame.Surface((t, t))
+        s = opaque((t, t))
         s.fill(p.mortar)
         gap = max(1, d // 2)
         course = t // 2

@@ -38,6 +38,16 @@ OUTLINE_DARKEN = 0.42
 
 Colour = tuple[int, int, int]
 Point = tuple[float, float]
+RGB_MASKS = (0xFF0000, 0xFF00, 0xFF, 0)  # 32 bits a pixel, none of them for transparency
+
+
+def opaque(size: tuple[int, int]) -> pygame.Surface:
+    """A picture without transparency, the same on every computer.
+
+    A plain ``pygame.Surface(size)`` takes the window's format, and on a Mac that has an alpha channel. Blending
+    a layer onto it leaves that at nought, and a figure drawn over such pixels lands as a filled box.
+    """
+    return pygame.Surface(size, 0, 32, RGB_MASKS)
 
 
 def soft_light(width: int, height: int, colour: Colour) -> pygame.Surface:

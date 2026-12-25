@@ -11,7 +11,7 @@ from ..ambience import Scene, scaled
 from ..animation import Pose
 from ..config import EndingConfig
 from ..figures import FigureDrawer, together
-from ..raster import soft_light
+from ..raster import opaque, soft_light
 from ..scenery import TileArt, draw_cap
 from .cues import FLIGHT, Cues
 from .seal import Shard, break_seal, paint_seal
@@ -158,7 +158,7 @@ class Summit:
     def _rays(self, frame: pygame.Surface, cx: float, cy: float, time: float, strength: float) -> None:
         """Beams of light turning slowly behind the seal: drawn small, softened, and dying away outwards."""
         w, h = WIDTH, HEIGHT
-        small = pygame.Surface((w, h))
+        small = opaque((w, h))
         colour = scaled((110, 130, 88), strength)
         for i in range(14):
             a, half = time * 0.12 + i * math.tau / 14, 0.07 + 0.03 * math.sin(i * 2.4)
